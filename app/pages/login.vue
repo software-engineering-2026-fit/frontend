@@ -34,7 +34,7 @@ function setMode(nextMode: 'login' | 'register') {
 <template>
   <main class="mx-auto grid min-h-[calc(100vh-4rem)] w-full max-w-6xl items-center gap-10 px-4 py-10 sm:px-6 md:grid-cols-2 lg:px-8">
     <section class="hidden md:block">
-      <p class="mb-3 text-xs font-bold tracking-[0.2em] text-violet-700">L.O.G.</p>
+      <p class="mb-3 text-xs px-2 font-bold tracking-[0.2em] text-violet-700">L.O.G.</p>
       <h1 class="max-w-lg text-5xl font-bold leading-tight tracking-tight text-slate-950">
         Workout training
       </h1>
