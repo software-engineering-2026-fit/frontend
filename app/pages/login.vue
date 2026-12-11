@@ -34,7 +34,7 @@ function setMode(nextMode: 'login' | 'register') {
 <template>
   <main class="mx-auto grid min-h-[calc(100vh-4rem)] w-full max-w-6xl items-center gap-10 px-4 py-10 sm:px-6 md:grid-cols-2 lg:px-8">
     <section class="hidden md:block">
-      <p class="mb-3 text-xs font-bold tracking-[0.2em] text-violet-700">FIT</p>
+      <p class="mb-3 text-xs font-bold tracking-[0.2em] text-violet-700">L.O.G.</p>
       <h1 class="max-w-lg text-5xl font-bold leading-tight tracking-tight text-slate-950">
         Workout training
       </h1>
@@ -44,7 +44,7 @@ function setMode(nextMode: 'login' | 'register') {
     </section>
 
     <section class="mx-auto w-full max-w-md rounded-3xl border border-violet-100 bg-white p-6 shadow-[0_24px_70px_-35px_rgba(91,33,182,0.35)] sm:p-9" aria-labelledby="login-title">
-      <span class="mb-6 grid size-12 place-items-center rounded-2xl bg-violet-700 text-lg font-bold text-white shadow-lg shadow-violet-700/20">F</span>
+      <span class="mb-6 grid size-12 place-items-center rounded-2xl bg-violet-700 text-lg font-bold text-white shadow-lg shadow-violet-700/20">L.O.G.</span>
       <h2 id="login-title" class="text-2xl font-bold tracking-tight text-slate-950">
         {{ mode === 'login' ? 'Sign in' : 'Create account' }}
       </h2>
