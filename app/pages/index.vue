@@ -1,10 +1,16 @@
 <script setup lang="ts">
+import type { WorkoutLog } from '../composables/useWorkouts'
+
 const auth = useAuth()
 const workoutData = useWorkouts()
 
-useHead({ title: 'Home | Fit' })
+useHead({ title: 'Home | L.O.G.' })
 
 const greetingName = computed(() => auth.user.value?.name.split(' ')[0] ?? 'there')
+
+function recordedExerciseCount(session: WorkoutLog): number {
+  return new Set(session.exercises.map(exercise => exercise.exerciseId)).size
+}
 
 onMounted(() => {
   void workoutData.loadWorkouts()
@@ -75,26 +81,23 @@ onMounted(() => {
               <h3 class="truncate text-base font-bold text-slate-950">{{ session.name }}</h3>
               <p class="mt-1 text-sm text-slate-500">
                 Started {{ workoutData.formatDate(session.date) }}
-                · {{ session.exercises.length }}
-                {{ session.exercises.length === 1 ? 'exercise recorded' : 'exercises recorded' }}
               </p>
-              <ul v-if="session.exercises.length" class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                <li
-                  v-for="(exercise, index) in session.exercises"
-                  :key="`${session.id}-${exercise.exerciseId}-${index}`"
-                  class="text-sm text-slate-700"
-                >
-                  {{ exercise.exerciseName }}
-                  <span v-if="exercise.reps !== null" class="text-slate-500"> — {{ exercise.reps }} reps</span>
-                </li>
-              </ul>
-              <p v-else class="mt-3 text-sm text-slate-500">No exercises recorded yet.</p>
+              <p
+                v-if="session.exercises.length"
+                class="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-violet-700"
+              >
+                <svg class="size-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M5 4v12m10-12v12M2.5 7v6m15-6v6M5 10h10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" />
+                </svg>
+                Reps recorded {{ recordedExerciseCount(session) }}
+              </p>
+              <p v-else class="mt-2 text-sm text-slate-500">No reps recorded yet.</p>
             </div>
             <NuxtLink
-              class="inline-flex min-h-10 shrink-0 items-center justify-center border border-slate-300 px-4 text-sm font-semibold text-slate-800 hover:border-slate-500 hover:bg-slate-50"
+              class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-violet-700 px-4 text-sm font-semibold text-white transition hover:bg-violet-800"
               :to="`/workouts/${session.workoutId}/log?sessionId=${session.id}`"
             >
-              Log session
+              Continue session
             </NuxtLink>
           </div>
         </li>

@@ -7,6 +7,9 @@ export interface Exercise {
   description: string | null
   muscle_group: string | null
   equipment: string | null
+  created_by_id?: string | null
+  is_official?: boolean
+  is_flagged?: boolean
 }
 
 export interface WorkoutExercise {
@@ -42,6 +45,42 @@ export interface WorkoutSession {
   logs: WorkoutSessionLog[]
 }
 
+export interface WorkoutMember {
+  user_id: string
+  name: string
+  email: string
+  owner: boolean
+}
+
+export interface WorkoutShareStatus {
+  enabled: boolean
+  share_code: string | null
+}
+
+export type AdminReportStatus = 'new' | 'in_review' | 'resolved'
+
+export interface AdminReport {
+  id: string
+  reporter_id: string
+  reporter_name: string
+  content_type: string
+  content_id: string
+  content_title: string
+  reason: string
+  status: AdminReportStatus
+  created_at: string
+}
+
+export interface AdminUser {
+  id: string
+  name: string
+  email: string
+  is_admin: boolean
+  is_banned: boolean
+  ban_reason: string | null
+  report_count: number
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -67,7 +106,10 @@ function normalizeExercise(value: unknown): Exercise | null {
     name: value.name,
     description: value.description ?? null,
     muscle_group: value.muscle_group ?? null,
-    equipment: value.equipment ?? null
+    equipment: value.equipment ?? null,
+    created_by_id: typeof value.created_by_id === 'string' ? value.created_by_id : null,
+    is_official: value.is_official === true,
+    is_flagged: value.is_flagged === true
   }
 }
 
@@ -78,6 +120,9 @@ function normalizeWorkout(value: unknown): Workout | null {
     || typeof value.name !== 'string'
     || !isNullableString(value.description)
     || (value.public !== undefined && typeof value.public !== 'boolean')
+    || (value.published_at !== undefined
+      && value.published_at !== null
+      && (typeof value.published_at !== 'string' || Number.isNaN(Date.parse(value.published_at))))
   ) {
     return null
   }
@@ -86,7 +131,44 @@ function normalizeWorkout(value: unknown): Workout | null {
     id: value.id,
     name: value.name,
     description: value.description ?? null,
-    public: value.public === true
+    public: value.public === true || value.is_published === true,
+    created_by_id: typeof value.created_by_id === 'string' ? value.created_by_id : null,
+    is_owner: typeof value.is_owner === 'boolean' ? value.is_owner : undefined,
+    creator_name: typeof value.creator_name === 'string' ? value.creator_name : null,
+    exercise_names: Array.isArray(value.exercise_names)
+      && value.exercise_names.every(name => typeof name === 'string')
+      ? value.exercise_names
+      : undefined,
+    exercise_ids: Array.isArray(value.exercise_ids)
+      && value.exercise_ids.every(id => typeof id === 'string')
+      ? value.exercise_ids
+      : undefined,
+    is_published: value.is_published === true,
+    is_official: value.is_official === true,
+    is_flagged: value.is_flagged === true,
+    share_enabled: typeof value.share_enabled === 'boolean'
+      ? value.share_enabled
+      : typeof value.share_code === 'string',
+    published_at: typeof value.published_at === 'string' ? value.published_at : null
+  }
+}
+
+function normalizeWorkoutShareStatus(value: unknown): WorkoutShareStatus | null {
+  if (
+    !isRecord(value)
+    || typeof value.enabled !== 'boolean'
+    || (value.share_code !== null && typeof value.share_code !== 'string')
+    || (value.enabled && (
+      typeof value.share_code !== 'string'
+      || !/^[A-Z0-9]{6}$/.test(value.share_code)
+    ))
+    || (!value.enabled && value.share_code !== null)
+  ) {
+    return null
+  }
+  return {
+    enabled: value.enabled,
+    share_code: value.share_code
   }
 }
 
@@ -213,23 +295,80 @@ export function useWorkoutApi() {
     return workoutExercises
   }
 
+  async function getWorkoutMembers(workoutId: string): Promise<WorkoutMember[]> {
+    const result = await request(`/workouts/${encodeURIComponent(workoutId)}/users`)
+    if (
+      !Array.isArray(result)
+      || !result.every(item => (
+        isRecord(item)
+        && typeof item.user_id === 'string'
+        && typeof item.name === 'string'
+        && typeof item.email === 'string'
+        && typeof item.owner === 'boolean'
+      ))
+    ) {
+      throw new Error('The API returned an invalid workout member list.')
+    }
+    return result as WorkoutMember[]
+  }
+
+  const EXERCISES_CACHE_KEY = 'fit-exercises-cache'
+
+  function readExercisesCache(): Exercise[] | null {
+    if (!import.meta.client) return null
+    try {
+      const raw = window.localStorage.getItem(EXERCISES_CACHE_KEY)
+      if (!raw) return null
+      const parsed = JSON.parse(raw) as unknown
+      if (!Array.isArray(parsed)) return null
+      const cached: Exercise[] = []
+      for (const item of parsed) {
+        const exercise = normalizeExercise(item)
+        if (!exercise) return null
+        cached.push(exercise)
+      }
+      return cached
+    } catch {
+      return null
+    }
+  }
+
+  function writeExercisesCache(exercises: Exercise[]) {
+    if (!import.meta.client) return
+    try {
+      window.localStorage.setItem(EXERCISES_CACHE_KEY, JSON.stringify(exercises))
+    } catch {
+      // Storage can be unavailable in private or restricted browser contexts.
+    }
+  }
+
   async function searchExercises(
     query = '',
     limit = 100,
     offset = 0
   ): Promise<Exercise[]> {
-    const result = await request('/exercises/')
-    if (!Array.isArray(result)) {
-      throw new Error('The API returned an invalid exercise list.')
-    }
-
-    const exercises: Exercise[] = []
-    for (const item of result) {
-      const exercise = normalizeExercise(item)
-      if (!exercise) {
+    let exercises: Exercise[] = []
+    try {
+      const result = await request('/exercises/')
+      if (!Array.isArray(result)) {
         throw new Error('The API returned an invalid exercise list.')
       }
-      exercises.push(exercise)
+
+      for (const item of result) {
+        const exercise = normalizeExercise(item)
+        if (!exercise) {
+          throw new Error('The API returned an invalid exercise list.')
+        }
+        exercises.push(exercise)
+      }
+      writeExercisesCache(exercises)
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.statusCode === 401) {
+        throw error
+      }
+      const cached = readExercisesCache()
+      if (!cached) throw error
+      exercises = cached
     }
 
     const normalizedQuery = query.trim().toLocaleLowerCase()
@@ -271,6 +410,22 @@ export function useWorkoutApi() {
     return result
   }
 
+  async function updateWorkout(workoutId: string, name: string, description: string | null): Promise<Workout> {
+    const result = normalizeWorkout(await request(`/workouts/${encodeURIComponent(workoutId)}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: name.trim(), description })
+    }))
+    if (!result) {
+      throw new Error('The API returned an invalid workout.')
+    }
+    return result
+  }
+
+  async function deleteWorkout(workoutId: string): Promise<void> {
+    await request(`/workouts/${encodeURIComponent(workoutId)}`, { method: 'DELETE' })
+  }
+
   async function addWorkoutExercise(
     workoutId: string,
     exerciseId: string,
@@ -293,6 +448,13 @@ export function useWorkoutApi() {
     ) {
       throw new Error('The API returned an invalid workout exercise list.')
     }
+  }
+
+  async function deleteWorkoutExercise(workoutId: string, exerciseId: string): Promise<void> {
+    await request(
+      `/workouts/${encodeURIComponent(workoutId)}/exercises/${encodeURIComponent(exerciseId)}`,
+      { method: 'DELETE' }
+    )
   }
 
   async function getWorkoutSessions(): Promise<WorkoutSession[]> {
@@ -367,6 +529,19 @@ export function useWorkoutApi() {
     return result
   }
 
+  async function deleteWorkoutSessionLog(sessionId: string, logId: string): Promise<void> {
+    await request(
+      `/workout-sessions/${encodeURIComponent(sessionId)}/logs/${encodeURIComponent(logId)}`,
+      { method: 'DELETE' }
+    )
+  }
+
+  async function deleteWorkoutSession(sessionId: string): Promise<void> {
+    await request(`/workout-sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE'
+    })
+  }
+
   async function endWorkoutSession(sessionId: string): Promise<WorkoutSession> {
     const result = await request(
       `/workout-sessions/${encodeURIComponent(sessionId)}/end`,
@@ -378,19 +553,385 @@ export function useWorkoutApi() {
     return result
   }
 
+  async function publishWorkout(workoutId: string): Promise<Workout> {
+    const result = normalizeWorkout(await request(
+      `/workouts/${encodeURIComponent(workoutId)}/publish`,
+      { method: 'POST' }
+    ))
+    if (!result) {
+      throw new Error('The API returned an invalid workout.')
+    }
+    return result
+  }
+
+  async function getWorkoutShareStatus(workoutId: string): Promise<WorkoutShareStatus> {
+    const result = normalizeWorkoutShareStatus(
+      await request(`/workouts/${encodeURIComponent(workoutId)}/share-code`)
+    )
+    if (!result) {
+      throw new Error('The API returned an invalid workout sharing status.')
+    }
+    return result
+  }
+
+  async function setWorkoutShareStatus(
+    workoutId: string,
+    enabled: boolean
+  ): Promise<WorkoutShareStatus> {
+    const result = normalizeWorkoutShareStatus(
+      await request(`/workouts/${encodeURIComponent(workoutId)}/share-code`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled })
+      })
+    )
+    if (!result) {
+      throw new Error('The API returned an invalid workout sharing status.')
+    }
+    return result
+  }
+
+  async function importWorkoutCode(shareCode: string): Promise<Workout> {
+    const workout = normalizeWorkout(await request('/workouts/import', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ share_code: shareCode })
+    }))
+    if (!workout) {
+      throw new Error('The API returned an invalid imported workout.')
+    }
+    return workout
+  }
+
+  async function getWeightHistory(): Promise<Array<{ id: string, weight: number, recorded_at: string }>> {
+    const result = await request('/social/weight')
+    if (!Array.isArray(result)) {
+      throw new Error('The API returned an invalid weight history.')
+    }
+    return result as Array<{ id: string, weight: number, recorded_at: string }>
+  }
+
+  async function addWeight(weight: number): Promise<void> {
+    await request('/social/weight', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ weight })
+    })
+  }
+
+  async function reportContent(contentType: 'exercise' | 'workout' | 'user', contentId: string, reason: string): Promise<void> {
+    await request('/social/report', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ content_type: contentType, content_id: contentId, reason })
+    })
+  }
+
+  async function setExerciseAvailability(exerciseId: string, isAvailable: boolean): Promise<void> {
+    await request(`/social/exercises/${encodeURIComponent(exerciseId)}/availability`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ is_available: isAvailable })
+    })
+  }
+
+  async function getAdminReports(): Promise<AdminReport[]> {
+    const result = await request('/social/admin/reports')
+    if (!Array.isArray(result)) {
+      throw new Error('The API returned invalid moderation reports.')
+    }
+
+    return result.map((item) => {
+      if (
+        !isRecord(item)
+        || typeof item.id !== 'string'
+        || typeof item.reporter_id !== 'string'
+        || typeof item.reporter_name !== 'string'
+        || typeof item.content_type !== 'string'
+        || typeof item.content_id !== 'string'
+        || typeof item.content_title !== 'string'
+        || typeof item.reason !== 'string'
+        || !['new', 'in_review', 'resolved'].includes(String(item.status))
+        || typeof item.created_at !== 'string'
+        || Number.isNaN(Date.parse(item.created_at))
+      ) {
+        throw new Error('The API returned an invalid moderation report.')
+      }
+      return {
+        id: item.id,
+        reporter_id: item.reporter_id,
+        reporter_name: item.reporter_name,
+        content_type: item.content_type,
+        content_id: item.content_id,
+        content_title: item.content_title,
+        reason: item.reason,
+        status: item.status as AdminReportStatus,
+        created_at: item.created_at
+      }
+    })
+  }
+
+  async function setAdminReportStatus(
+    reportId: string,
+    reportStatus: AdminReportStatus
+  ): Promise<void> {
+    await request(`/social/admin/reports/${encodeURIComponent(reportId)}/status`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ status: reportStatus })
+    })
+  }
+
+  async function getAdminUsers(): Promise<AdminUser[]> {
+    const result = await request('/social/admin/users')
+    if (!Array.isArray(result)) {
+      throw new Error('The API returned an invalid admin user list.')
+    }
+    return result.map((item) => {
+      if (
+        !isRecord(item)
+        || typeof item.id !== 'string'
+        || typeof item.name !== 'string'
+        || typeof item.email !== 'string'
+        || typeof item.is_admin !== 'boolean'
+        || typeof item.is_banned !== 'boolean'
+        || (item.ban_reason !== null && typeof item.ban_reason !== 'string')
+        || !Number.isInteger(item.report_count)
+      ) {
+        throw new Error('The API returned an invalid admin user.')
+      }
+      return {
+        id: item.id,
+        name: item.name,
+        email: item.email,
+        is_admin: item.is_admin,
+        is_banned: item.is_banned,
+        ban_reason: item.ban_reason,
+        report_count: Number(item.report_count)
+      }
+    })
+  }
+
+  async function getAdminWorkouts(): Promise<Workout[]> {
+    const result = await request('/social/admin/workouts')
+    if (!Array.isArray(result)) {
+      throw new Error('The API returned an invalid official workout list.')
+    }
+    return result.map((item) => {
+      const workout = normalizeWorkout(item)
+      if (!workout) {
+        throw new Error('The API returned an invalid official workout.')
+      }
+      return workout
+    })
+  }
+
+  async function createAdminWorkout(
+    name: string,
+    description: string | null,
+    exerciseIds: string[]
+  ): Promise<Workout> {
+    const workout = normalizeWorkout(await request('/social/admin/workouts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: name.trim(),
+        description,
+        exercise_ids: exerciseIds
+      })
+    }))
+    if (!workout) {
+      throw new Error('The API returned an invalid official workout.')
+    }
+    return workout
+  }
+
+  async function updateAdminWorkout(
+    workoutId: string,
+    name: string,
+    description: string | null,
+    exerciseIds: string[]
+  ): Promise<Workout> {
+    const workout = normalizeWorkout(await request(
+      `/social/admin/workouts/${encodeURIComponent(workoutId)}`,
+      {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          description,
+          exercise_ids: exerciseIds
+        })
+      }
+    ))
+    if (!workout) {
+      throw new Error('The API returned an invalid official workout.')
+    }
+    return workout
+  }
+
+  async function getAdminExercises(): Promise<Exercise[]> {
+    const result = await request('/social/admin/exercises')
+    if (!Array.isArray(result)) {
+      throw new Error('The API returned an invalid official exercise list.')
+    }
+    return result.map((item) => {
+      const exercise = normalizeExercise(item)
+      if (!exercise) {
+        throw new Error('The API returned an invalid official exercise.')
+      }
+      return exercise
+    })
+  }
+
+  async function createAdminExercise(
+    exercise: Omit<Exercise, 'id' | 'created_by_id' | 'is_official' | 'is_flagged'>
+  ): Promise<Exercise> {
+    const result = normalizeExercise(await request('/social/admin/exercises', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(exercise)
+    }))
+    if (!result) {
+      throw new Error('The API returned an invalid official exercise.')
+    }
+    return result
+  }
+
+  async function updateAdminExercise(
+    exerciseId: string,
+    exercise: Omit<Exercise, 'id' | 'created_by_id' | 'is_official' | 'is_flagged'>
+  ): Promise<Exercise> {
+    const result = normalizeExercise(await request(
+      `/social/admin/exercises/${encodeURIComponent(exerciseId)}`,
+      {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(exercise)
+      }
+    ))
+    if (!result) {
+      throw new Error('The API returned an invalid official exercise.')
+    }
+    return result
+  }
+
+  async function promoteExercise(exerciseId: string): Promise<void> {
+    await request(`/social/admin/exercises/${encodeURIComponent(exerciseId)}/official`, { method: 'POST' })
+  }
+
+  async function promoteWorkout(workoutId: string): Promise<void> {
+    await request(`/social/admin/workouts/${encodeURIComponent(workoutId)}/official`, { method: 'POST' })
+  }
+
+  async function deleteAdminWorkout(workoutId: string): Promise<void> {
+    await request(`/social/admin/workouts/${encodeURIComponent(workoutId)}`, { method: 'DELETE' })
+  }
+
+  async function deleteAdminExercise(exerciseId: string): Promise<void> {
+    await request(`/social/admin/exercises/${encodeURIComponent(exerciseId)}`, { method: 'DELETE' })
+  }
+
+  async function banUser(userId: string, banned: boolean, reason?: string): Promise<void> {
+    await request(`/social/admin/users/${encodeURIComponent(userId)}/ban`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ banned, reason })
+    })
+  }
+
+  async function getPublishedWorkouts(): Promise<Workout[]> {
+    const result = await request('/workouts/published')
+    if (!Array.isArray(result)) {
+      throw new Error('The API returned an invalid published workout list.')
+    }
+    const workouts: Workout[] = []
+    for (const item of result) {
+      const workout = normalizeWorkout(item)
+      if (!workout) {
+        throw new Error('The API returned an invalid published workout list.')
+      }
+      workouts.push(workout)
+    }
+    return workouts
+  }
+
+  async function followUser(userId: string): Promise<void> {
+    await request(`/social/follow/${encodeURIComponent(userId)}`, { method: 'POST' })
+  }
+
+  async function unfollowUser(userId: string): Promise<void> {
+    await request(`/social/follow/${encodeURIComponent(userId)}`, { method: 'DELETE' })
+  }
+
+  async function rateWorkout(workoutId: string, rating: number): Promise<void> {
+    await request(`/social/workouts/${encodeURIComponent(workoutId)}/rate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ rating })
+    })
+  }
+
+  async function getUsers(): Promise<Array<{ id: string, name: string, email: string }>> {
+    const result = await request('/users/')
+    if (!Array.isArray(result)) {
+      throw new Error('The API returned an invalid user list.')
+    }
+    return result
+      .filter(item => isRecord(item) && typeof item.id === 'string' && typeof item.name === 'string')
+      .map(item => ({
+        id: String(item.id),
+        name: String(item.name),
+        email: typeof item.email === 'string' ? item.email : ''
+      }))
+  }
+
   return {
     getWorkouts,
     getWorkout,
     getWorkoutExercises,
+    getWorkoutMembers,
     searchExercises,
     createExercise,
     createWorkout,
+    updateWorkout,
+    deleteWorkout,
     addWorkoutExercise,
+    deleteWorkoutExercise,
     getWorkoutSessions,
     getWorkoutSession,
     createWorkoutSession,
     addWorkoutSessionLog,
     updateWorkoutSessionLog,
-    endWorkoutSession
+    deleteWorkoutSessionLog,
+    deleteWorkoutSession,
+    endWorkoutSession,
+    publishWorkout,
+    getWorkoutShareStatus,
+    setWorkoutShareStatus,
+    importWorkoutCode,
+    getWeightHistory,
+    addWeight,
+    reportContent,
+    setExerciseAvailability,
+    getAdminReports,
+    setAdminReportStatus,
+    getAdminUsers,
+    getAdminWorkouts,
+    createAdminWorkout,
+    updateAdminWorkout,
+    getAdminExercises,
+    createAdminExercise,
+    updateAdminExercise,
+    promoteExercise,
+    promoteWorkout,
+    deleteAdminWorkout,
+    deleteAdminExercise,
+    banUser,
+    getPublishedWorkouts,
+    followUser,
+    unfollowUser,
+    rateWorkout,
+    getUsers
   }
 }

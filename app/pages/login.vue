@@ -8,7 +8,7 @@ const password = ref('')
 const isSubmitting = computed(() => auth.isSigningIn.value || auth.isRegistering.value)
 
 useHead(() => ({
-  title: mode.value === 'login' ? 'Sign in | Fit' : 'Create account | Fit'
+  title: mode.value === 'login' ? 'Sign in | L.O.G.' : 'Create account | L.O.G.'
 }))
 
 async function submitLogin() {
@@ -141,7 +141,7 @@ function setMode(nextMode: 'login' | 'register') {
       </form>
 
       <p class="mt-6 text-center text-sm text-slate-500">
-        {{ mode === 'login' ? 'New to Fit?' : 'Already have an account?' }}
+        {{ mode === 'login' ? 'New to L.O.G.?' : 'Already have an account?' }}
         <button
           class="ml-1 font-semibold text-violet-700 underline-offset-4 hover:text-violet-900 hover:underline"
           type="button"

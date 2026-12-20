@@ -1,5 +1,22 @@
 <script setup lang="ts">
 const auth = useAuth()
+const route = useRoute()
+const isOnline = ref(true)
+
+function updateOnlineStatus() {
+  isOnline.value = navigator.onLine
+}
+
+onMounted(() => {
+  updateOnlineStatus()
+  window.addEventListener('online', updateOnlineStatus)
+  window.addEventListener('offline', updateOnlineStatus)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('online', updateOnlineStatus)
+  window.removeEventListener('offline', updateOnlineStatus)
+})
 
 async function signOut() {
   auth.signOut()
@@ -9,7 +26,7 @@ async function signOut() {
 
 <template>
   <div class="min-h-screen bg-white text-slate-900">
-    <header class="sticky top-0 z-20 border-b border-slate-300 bg-white">
+    <header v-if="route.path !== '/login'" class="sticky top-0 z-20 border-b border-slate-300 bg-white">
       <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <nav class="flex h-full items-center gap-1" aria-label="Main navigation">
           <NuxtLink
@@ -24,7 +41,15 @@ async function signOut() {
             active-class="!border-violet-700 !text-slate-950"
             to="/workouts"
           >
-            Workout plans
+            Workouts
+          </NuxtLink>
+          <NuxtLink
+            v-if="auth.user.value"
+            class="inline-flex h-full items-center border-b-2 border-transparent px-3 text-sm font-semibold text-slate-600 hover:border-slate-400 hover:text-slate-950"
+            active-class="!border-violet-700 !text-slate-950"
+            to="/social"
+          >
+            Social
           </NuxtLink>
         </nav>
 
@@ -43,6 +68,13 @@ async function signOut() {
           </NuxtLink>
 
           <template v-if="auth.user.value">
+            <NuxtLink
+              v-if="auth.user.value.is_admin"
+              class="hidden h-9 items-center px-3 text-sm font-semibold text-slate-600 hover:text-slate-950 hover:underline sm:inline-flex"
+              to="/admin"
+            >
+              Admin
+            </NuxtLink>
             <NuxtLink
               class="hidden h-9 items-center px-3 text-sm font-semibold text-slate-600 hover:text-slate-950 hover:underline sm:inline-flex"
               to="/account"
@@ -70,6 +102,14 @@ async function signOut() {
         </div>
       </div>
     </header>
+
+    <div
+      v-if="!isOnline"
+      class="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs font-semibold text-amber-900"
+      role="status"
+    >
+      You are offline. Cached workouts and history remain available.
+    </div>
 
     <NuxtPage />
   </div>

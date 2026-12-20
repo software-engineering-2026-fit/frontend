@@ -4,6 +4,8 @@ export interface User {
   id: string
   email: string
   name: string
+  is_admin?: boolean
+  is_banned?: boolean
 }
 
 interface AccessToken {
@@ -30,6 +32,8 @@ function isUser(value: unknown): value is User {
     && typeof value.id === 'string'
     && typeof value.email === 'string'
     && typeof value.name === 'string'
+    && (value.is_admin === undefined || typeof value.is_admin === 'boolean')
+    && (value.is_banned === undefined || typeof value.is_banned === 'boolean')
   )
 }
 
@@ -67,11 +71,25 @@ export async function requestApi(
   }
 
   if (!response.ok) {
-    const message = isRecord(result) && typeof result.detail === 'string'
-      ? result.detail
-      : response.status === 401
+    let message: string
+    if (isRecord(result) && typeof result.detail === 'string') {
+      message = result.detail
+    } else if (isRecord(result) && Array.isArray(result.detail)) {
+      message = result.detail
+        .map((issue) => {
+          if (!isRecord(issue) || typeof issue.msg !== 'string') return null
+          const location = Array.isArray(issue.loc)
+            ? issue.loc.filter((part): part is string | number => typeof part === 'string' || typeof part === 'number').join('.')
+            : ''
+          return location ? `${location}: ${issue.msg}` : issue.msg
+        })
+        .filter((issue): issue is string => issue !== null)
+        .join('; ') || `The API request failed (${response.status}).`
+    } else {
+      message = response.status === 401
         ? 'Email or password is incorrect.'
         : `The API request failed (${response.status}).`
+    }
     throw new ApiRequestError(response.status, message)
   }
 
@@ -204,20 +222,50 @@ export function useAuth() {
       throw new Error('No user is currently signed in.')
     }
 
-    const form = new URLSearchParams({
-      new_username: name.trim()
-    })
-
-    await requestApi('/users/edit/username', {
+    const result = await requestApi(apiBaseUrl, `/users/edit/username?new_username=${encodeURIComponent(name.trim())}`, {
       method: 'PUT',
       headers: {
-        'content-type': 'application/json',
         authorization: `Bearer ${getToken()}`
-      },
-      body: form
+      }
     })
-    
+
+    if (isRecord(result) && typeof result.new_username === 'string') {
+      user.value = { ...user.value, name: result.new_username }
+    }
   }
+
+  async function changePassword(currentPassword: string, newPassword: string) {
+    if (!user.value) {
+      throw new Error('No user is currently signed in.')
+    }
+
+    await requestApi(apiBaseUrl, '/auth/password', {
+      method: 'PUT',
+      headers: {
+        authorization: `Bearer ${getToken()}`,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword
+      })
+    })
+  }
+
+  async function deleteAccount() {
+    if (!user.value) {
+      throw new Error('No user is currently signed in.')
+    }
+
+    await requestApi(apiBaseUrl, '/auth/me', {
+      method: 'DELETE',
+      headers: {
+        authorization: `Bearer ${getToken()}`
+      }
+    })
+    signOut()
+  }
+
   return {
     user,
     isInitialized,
@@ -230,7 +278,9 @@ export function useAuth() {
     signIn,
     register,
     signOut,
-    editUserProfile
+    editUserProfile,
+    changePassword,
+    deleteAccount
   }
 
 }

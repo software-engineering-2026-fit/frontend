@@ -7,7 +7,7 @@ const selectedLog = ref<WorkoutLog | null>(null)
 
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
-useHead({ title: 'Workout history | Fit' })
+useHead({ title: 'Workout history | L.O.G.' })
 
 function dateKey(date: Date): string {
   const year = date.getFullYear()

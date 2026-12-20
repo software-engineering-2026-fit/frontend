@@ -18,6 +18,12 @@ interface ExerciseLogRow {
 interface SessionExercise {
   planned: WorkoutExercise
   rows: ExerciseLogRow[]
+  previous: {
+    weight: number | null
+    reps: number | null
+    exhaustionLevel: number | null
+  } | undefined
+  isExpanded: boolean
 }
 
 const route = useRoute()
@@ -33,6 +39,9 @@ const activeSession = ref<WorkoutSession | null>(null)
 const exercises = ref<SessionExercise[]>([])
 const isLoading = ref(true)
 const isFinishing = ref(false)
+const isCancelling = ref(false)
+const cancelDialogOpen = ref(false)
+const removingRowKey = ref<number | null>(null)
 const errorMessage = ref<string | null>(null)
 const autoSyncStatus = ref<'idle' | 'pending' | 'saving' | 'saved' | 'invalid' | 'error'>('idle')
 const saved = ref(false)
@@ -41,16 +50,17 @@ let autoSyncRequested = false
 let autoSyncTask: Promise<boolean> | null = null
 let nextRowKey = 0
 
-useHead({ title: 'Log workout | Fit' })
+useHead({ title: 'Log workout | L.O.G.' })
 
 onMounted(async () => {
-  void workoutData.loadWorkoutLogs()
   try {
     const workoutId = String(route.params.id)
+    const workoutLogsPromise = workoutData.loadWorkoutLogs()
     const [workoutResult, planExercises] = await Promise.all([
       api.getWorkout(workoutId),
       api.getWorkoutExercises(workoutId)
     ])
+    await workoutLogsPromise
     let session: WorkoutSession
     if (sessionId.value) {
       session = await api.getWorkoutSession(sessionId.value)
@@ -91,8 +101,12 @@ onMounted(async () => {
     workout.value = workoutResult
     exercises.value = planExercises.map(planned => {
       const logs = existingLogs.get(planned.exercise.id) ?? []
+      const previous = workoutData.lastLogFor(workoutId)?.exercises
+        .find(entry => entry.exerciseId === planned.exercise.id)
       return {
         planned,
+        previous,
+        isExpanded: false,
         rows: logs.map(log => ({
           key: nextRowKey++,
           logId: log.id,
@@ -125,7 +139,7 @@ function isValidEntry(item: ExerciseLogRow): boolean {
 }
 
 function scheduleAutoSync() {
-  if (!activeSession.value || activeSession.value.ended_at || isLoading.value) {
+  if (!activeSession.value || activeSession.value.ended_at || isLoading.value || isCancelling.value) {
     return
   }
 
@@ -245,6 +259,7 @@ function flushAutoSync(): Promise<boolean> {
 }
 
 function addLogRow(exercise: SessionExercise) {
+  exercise.isExpanded = true
   exercise.rows.push({
     key: nextRowKey++,
     logId: null,
@@ -254,8 +269,94 @@ function addLogRow(exercise: SessionExercise) {
   })
 }
 
+async function removeLogRow(exercise: SessionExercise, row: ExerciseLogRow) {
+  const session = activeSession.value
+  if (
+    !session
+    || session.ended_at
+    || isFinishing.value
+    || isCancelling.value
+    || removingRowKey.value !== null
+  ) {
+    return
+  }
+
+  removingRowKey.value = row.key
+  errorMessage.value = null
+  if (autoSyncTimer) {
+    clearTimeout(autoSyncTimer)
+    autoSyncTimer = undefined
+  }
+
+  try {
+    if (autoSyncTask) {
+      await autoSyncTask
+    }
+    if (row.logId) {
+      await api.deleteWorkoutSessionLog(session.id, row.logId)
+    }
+
+    const rowIndex = exercise.rows.findIndex(item => item.key === row.key)
+    if (rowIndex >= 0) {
+      exercise.rows.splice(rowIndex, 1)
+    }
+    const latestSession = activeSession.value
+    if (latestSession) {
+      activeSession.value = {
+        ...latestSession,
+        logs: latestSession.logs.filter(log => log.id !== row.logId)
+      }
+    }
+  } catch (error) {
+    scheduleAutoSync()
+    errorMessage.value = `Could not remove this row. ${messageFrom(error)}`
+  } finally {
+    removingRowKey.value = null
+  }
+}
+
+function toggleExerciseLogs(exercise: SessionExercise) {
+  exercise.isExpanded = !exercise.isExpanded
+}
+
+function valuePlaceholder(value: number | null | undefined): string {
+  return value == null ? 'Optional' : String(value)
+}
+
+function openCancelConfirmation() {
+  errorMessage.value = null
+  cancelDialogOpen.value = true
+}
+
+async function cancelSession() {
+  const session = activeSession.value
+  if (!session || session.ended_at || isFinishing.value || isCancelling.value) {
+    return
+  }
+
+  isCancelling.value = true
+  errorMessage.value = null
+  if (autoSyncTimer) {
+    clearTimeout(autoSyncTimer)
+    autoSyncTimer = undefined
+  }
+
+  try {
+    if (autoSyncTask) {
+      await autoSyncTask
+    }
+    await workoutData.deleteWorkoutSession(session.id)
+    cancelDialogOpen.value = false
+    await navigateTo(`/workouts/${session.workout_id}`)
+  } catch (error) {
+    errorMessage.value = `Could not cancel this workout session. ${messageFrom(error)}`
+  } finally {
+    isCancelling.value = false
+  }
+}
+
 async function finishSession() {
-  if (!activeSession.value || activeSession.value.ended_at || isFinishing.value) {
+  if (!activeSession.value || activeSession.value.ended_at || isFinishing.value || isCancelling.value) {
     return
   }
 
@@ -322,73 +423,108 @@ async function finishSession() {
           </p>
           <ol v-else class="divide-y divide-slate-100">
             <li v-for="(item, index) in exercises" :key="item.planned.exercise.id" class="py-5">
-              <div class="mb-4 flex items-center gap-3">
-                <span class="grid size-9 place-items-center rounded-xl bg-violet-100 text-sm font-bold text-violet-800">{{ index + 1 }}</span>
-                <div>
-                  <h3 class="font-semibold text-slate-900">{{ item.planned.exercise.name }}</h3>
-                  <p v-if="item.planned.description" class="mt-0.5 text-xs text-slate-500">
-                    {{ item.planned.description }}
-                  </p>
-                </div>
-              </div>
-              <ol class="space-y-3">
-                <li
-                  v-for="(row, rowIndex) in item.rows"
-                  :key="row.key"
-                  class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+              <div class="flex items-center justify-between gap-3">
+                <button
+                  class="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  type="button"
+                  :aria-expanded="item.isExpanded"
+                  :aria-controls="`exercise-logs-${item.planned.exercise.id}`"
+                  @click="toggleExerciseLogs(item)"
                 >
-                  <p class="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Log {{ rowIndex + 1 }}
-                  </p>
-                  <div class="grid gap-3 sm:grid-cols-3">
-                    <label class="text-xs font-semibold text-slate-700">
-                      Weight (kg)
-                      <input
-                        v-model="row.weight"
-                        class="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 disabled:bg-slate-100"
-                        :disabled="isFinishing || Boolean(activeSession?.ended_at)"
-                        min="0"
-                        placeholder="Optional"
-                        step="0.5"
-                        type="number"
+                  <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-violet-100 text-sm font-bold text-violet-800">{{ index + 1 }}</span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block font-semibold text-slate-900">{{ item.planned.exercise.name }}</span>
+                    <span v-if="item.planned.description" class="mt-0.5 block text-xs text-slate-500">
+                      {{ item.planned.description }}
+                    </span>
+                  </span>
+                  <svg class="size-4 shrink-0 text-slate-500 transition-transform" :class="{ 'rotate-180': item.isExpanded }" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" />
+                  </svg>
+                </button>
+                <span class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                  {{ item.rows.length }} {{ item.rows.length === 1 ? 'log' : 'logs' }}
+                </span>
+              </div>
+              <div v-if="item.isExpanded" :id="`exercise-logs-${item.planned.exercise.id}`" class="mt-4">
+                <p v-if="!item.rows.length" class="mb-3 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
+                  No entries yet. Add a row to start logging.
+                </p>
+                <ol v-else class="space-y-3">
+                  <li
+                    v-for="(row, rowIndex) in item.rows"
+                    :key="row.key"
+                    class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+                  >
+                    <div class="mb-3 flex items-center justify-between gap-3">
+                      <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Log {{ rowIndex + 1 }}
+                      </p>
+                      <button
+                        v-if="!activeSession?.ended_at"
+                        class="grid size-8 shrink-0 place-items-center rounded-lg text-rose-700 transition hover:bg-rose-50 hover:text-rose-900 disabled:cursor-wait disabled:opacity-50"
+                        type="button"
+                        :aria-label="`Remove log ${rowIndex + 1} for ${item.planned.exercise.name}`"
+                        title="Remove row"
+                        :disabled="isFinishing || isCancelling || removingRowKey !== null"
+                        @click="removeLogRow(item, row)"
                       >
-                    </label>
-                    <label class="text-xs font-semibold text-slate-700">
-                      Reps completed
-                      <input
-                        v-model.number="row.reps"
-                        class="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 disabled:bg-slate-100"
-                        :disabled="isFinishing || Boolean(activeSession?.ended_at)"
-                        min="1"
-                        step="1"
-                        type="number"
-                      >
-                    </label>
-                    <label class="text-xs font-semibold text-slate-700">
-                      Effort (1–5)
-                      <input
-                        v-model.number="row.exhaustionLevel"
-                        class="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 disabled:bg-slate-100"
-                        :disabled="isFinishing || Boolean(activeSession?.ended_at)"
-                        max="5"
-                        min="1"
-                        placeholder="Optional"
-                        step="1"
-                        type="number"
-                      >
-                    </label>
-                  </div>
-                </li>
-              </ol>
-              <button
-                v-if="!activeSession?.ended_at"
-                class="mt-3 inline-flex min-h-9 items-center rounded-lg border border-violet-200 px-3 text-sm font-semibold text-violet-800 transition hover:bg-violet-50 disabled:opacity-50"
-                type="button"
-                :disabled="isFinishing"
-                @click="addLogRow(item)"
-              >
-                + Add row
-              </button>
+                        <svg class="size-4" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                          <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" />
+                        </svg>
+                      </button>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                      <label class="text-xs font-semibold text-slate-700">
+                        Weight (kg)
+                        <input
+                          v-model="row.weight"
+                          class="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 disabled:bg-slate-100"
+                          :disabled="isFinishing || isCancelling || removingRowKey !== null || Boolean(activeSession?.ended_at)"
+                          :placeholder="valuePlaceholder(item.previous?.weight)"
+                          min="0"
+                          step="0.5"
+                          type="number"
+                        >
+                      </label>
+                      <label class="text-xs font-semibold text-slate-700">
+                        Reps completed
+                        <input
+                          v-model.number="row.reps"
+                          class="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 disabled:bg-slate-100"
+                          :disabled="isFinishing || isCancelling || removingRowKey !== null || Boolean(activeSession?.ended_at)"
+                          :placeholder="valuePlaceholder(item.previous?.reps)"
+                          min="1"
+                          step="1"
+                          type="number"
+                        >
+                      </label>
+                      <label class="text-xs font-semibold text-slate-700">
+                        Effort (1–5)
+                        <input
+                          v-model.number="row.exhaustionLevel"
+                          class="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 disabled:bg-slate-100"
+                          :disabled="isFinishing || isCancelling || removingRowKey !== null || Boolean(activeSession?.ended_at)"
+                          :placeholder="valuePlaceholder(item.previous?.exhaustionLevel)"
+                          max="5"
+                          min="1"
+                          step="1"
+                          type="number"
+                        >
+                      </label>
+                    </div>
+                  </li>
+                </ol>
+                <button
+                  v-if="!activeSession?.ended_at"
+                  class="mt-3 inline-flex min-h-9 items-center rounded-lg border border-violet-200 px-3 text-sm font-semibold text-violet-800 transition hover:bg-violet-50 disabled:opacity-50"
+                  type="button"
+                  :disabled="isFinishing || isCancelling || removingRowKey !== null"
+                  @click="addLogRow(item)"
+                >
+                  + Add row
+                </button>
+              </div>
             </li>
           </ol>
         </section>
@@ -415,14 +551,57 @@ async function finishSession() {
           </NuxtLink>
           <button
             v-if="activeSession && !activeSession.ended_at"
+            class="inline-flex min-h-11 items-center justify-center rounded-xl border border-rose-200 bg-white px-5 text-sm font-semibold text-rose-800 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+            type="button"
+            :disabled="isFinishing || isCancelling || removingRowKey !== null"
+            @click="openCancelConfirmation"
+          >
+            Cancel session
+          </button>
+          <button
+            v-if="activeSession && !activeSession.ended_at"
             class="inline-flex min-h-11 items-center justify-center rounded-xl border border-amber-200 bg-white px-5 text-sm font-semibold text-amber-900 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
             type="button"
-            :disabled="isFinishing || autoSyncStatus === 'saving'"
+            :disabled="isFinishing || isCancelling || removingRowKey !== null || autoSyncStatus === 'saving'"
             @click="finishSession"
           >
             {{ isFinishing ? 'Finishing workout…' : 'Finish workout' }}
           </button>
         </div>
+      </div>
+
+      <div
+        v-if="cancelDialogOpen && activeSession && !activeSession.ended_at"
+        class="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cancel-session-title"
+      >
+        <section class="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-5 shadow-xl">
+          <h2 id="cancel-session-title" class="text-lg font-bold text-slate-900">Cancel workout session?</h2>
+          <p class="mt-2 text-sm text-slate-600">
+            This will discard all recorded entries in this session.
+          </p>
+          <p v-if="errorMessage" class="mt-3 text-sm text-rose-700" role="alert">{{ errorMessage }}</p>
+          <div class="mt-5 flex justify-end gap-2">
+            <button
+              class="min-h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700"
+              type="button"
+              :disabled="isCancelling"
+              @click="cancelDialogOpen = false"
+            >
+              Keep session
+            </button>
+            <button
+              class="min-h-10 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60"
+              type="button"
+              :disabled="isCancelling"
+              @click="cancelSession"
+            >
+              {{ isCancelling ? 'Cancelling…' : 'Cancel session' }}
+            </button>
+          </div>
+        </section>
       </div>
     </template>
   </main>

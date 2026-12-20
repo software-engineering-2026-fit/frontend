@@ -1,14 +1,85 @@
 <script setup lang="ts">
-const auth = useAuth()
+import { messageFrom } from '../composables/useAuth'
 
-useHead({ title: 'Account | Fit' })
+const auth = useAuth()
+const api = useWorkoutApi()
+const weight = ref<number | ''>('')
+const weightHistory = ref<Array<{ id: string, weight: number, recorded_at: string }>>([])
+const currentPassword = ref('')
+const newPassword = ref('')
+const confirmPassword = ref('')
+const passwordError = ref<string | null>(null)
+const passwordSuccess = ref<string | null>(null)
+const isChangingPassword = ref(false)
+const showDeleteConfirm = ref(false)
+const deleteError = ref<string | null>(null)
+const isDeletingAccount = ref(false)
+
+useHead({ title: 'Account | L.O.G.' })
 
 async function signOut() {
   auth.signOut()
   await navigateTo('/login')
 }
 
+async function changePassword() {
+  passwordError.value = null
+  passwordSuccess.value = null
+  if (!currentPassword.value || !newPassword.value) {
+    passwordError.value = 'Enter your current password and a new password.'
+    return
+  }
+  if (newPassword.value.length < 8) {
+    passwordError.value = 'New password must be at least 8 characters.'
+    return
+  }
+  if (newPassword.value !== confirmPassword.value) {
+    passwordError.value = 'New passwords do not match.'
+    return
+  }
+  isChangingPassword.value = true
+  try {
+    await auth.changePassword(currentPassword.value, newPassword.value)
+    currentPassword.value = ''
+    newPassword.value = ''
+    confirmPassword.value = ''
+    passwordSuccess.value = 'Password changed successfully.'
+  } catch (error) {
+    passwordError.value = messageFrom(error)
+  } finally {
+    isChangingPassword.value = false
+  }
+}
+
+async function confirmDeleteAccount() {
+  deleteError.value = null
+  isDeletingAccount.value = true
+  try {
+    await auth.deleteAccount()
+    await navigateTo('/login')
+  } catch (error) {
+    deleteError.value = messageFrom(error)
+  } finally {
+    isDeletingAccount.value = false
+  }
+}
+
 let editMode = ref(false)
+
+async function saveWeight() {
+  if (weight.value === '' || weight.value <= 0) return
+  await api.addWeight(Number(weight.value))
+  weight.value = ''
+  weightHistory.value = await api.getWeightHistory()
+}
+
+onMounted(async () => {
+  try {
+    weightHistory.value = await api.getWeightHistory()
+  } catch {
+    weightHistory.value = []
+  }
+})
 
 async function saveChanges() {
     
@@ -48,6 +119,77 @@ async function saveChanges() {
       </div>
 
       <div class="p-5 sm:p-7">
+        <div class="mb-6">
+          <h3 class="text-sm font-semibold text-slate-900">Weight tracking</h3>
+          <div class="mt-3 flex gap-2">
+            <input
+              v-model.number="weight"
+              class="min-h-11 w-40 rounded-lg border border-slate-300 px-3 text-sm"
+              min="1"
+              step="0.1"
+              type="number"
+              placeholder="Weight (kg)"
+            >
+            <button
+              class="min-h-11 rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white"
+              type="button"
+              @click="saveWeight"
+            >
+              Save weight
+            </button>
+          </div>
+          <p v-if="weightHistory.length" class="mt-3 text-sm text-slate-600">
+            Latest: <strong>{{ weightHistory[0].weight }} kg</strong>
+          </p>
+        </div>
+        <div class="mb-5 border-t border-slate-100 pt-6">
+          <h3 class="text-sm font-semibold text-slate-900">Change password</h3>
+          <form class="mt-3 grid gap-3 sm:grid-cols-3" @submit.prevent="changePassword">
+            <label class="text-xs font-semibold text-slate-700">
+              Current password
+              <input
+                v-model="currentPassword"
+                class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+                type="password"
+                autocomplete="current-password"
+                required
+              >
+            </label>
+            <label class="text-xs font-semibold text-slate-700">
+              New password
+              <input
+                v-model="newPassword"
+                class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+                type="password"
+                minlength="8"
+                autocomplete="new-password"
+                required
+              >
+            </label>
+            <label class="text-xs font-semibold text-slate-700">
+              Confirm new password
+              <input
+                v-model="confirmPassword"
+                class="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+                type="password"
+                minlength="8"
+                autocomplete="new-password"
+                required
+              >
+            </label>
+            <p v-if="passwordError" class="text-sm text-rose-700 sm:col-span-3" role="alert">{{ passwordError }}</p>
+            <p v-if="passwordSuccess" class="text-sm text-emerald-700 sm:col-span-3" role="status">{{ passwordSuccess }}</p>
+            <div class="sm:col-span-3">
+              <button
+                class="min-h-11 rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white hover:bg-violet-800 disabled:cursor-wait disabled:opacity-60"
+                type="submit"
+                :disabled="isChangingPassword"
+              >
+                {{ isChangingPassword ? 'Updating…' : 'Update password' }}
+              </button>
+            </div>
+          </form>
+        </div>
         <div class="mb-5">
           <h3 class="text-sm font-semibold text-slate-900">Session</h3>
         </div>
@@ -91,7 +233,48 @@ async function saveChanges() {
             </button>
           </template>
         </div>
+        <div class="mt-6 border-t border-rose-100 pt-5">
+          <h3 class="text-sm font-semibold text-rose-800">Danger zone</h3>
+          <p class="mt-1 text-xs text-slate-500">
+            Deleting your account removes your profile, workout plans, sessions, weight entries, and social links.
+          </p>
+          <button
+            class="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg border border-rose-300 bg-white px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+            type="button"
+            @click="showDeleteConfirm = true"
+          >
+            Delete account
+          </button>
+        </div>
       </div>
     </section>
+
+    <div v-if="showDeleteConfirm" class="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
+      <section class="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-5 shadow-xl">
+        <h2 id="delete-account-title" class="text-lg font-bold text-slate-900">Delete account?</h2>
+        <p class="mt-2 text-sm text-slate-600">
+          This permanently deletes your account and all workout history. This action cannot be undone.
+        </p>
+        <p v-if="deleteError" class="mt-3 text-sm text-rose-700" role="alert">{{ deleteError }}</p>
+        <div class="mt-5 flex justify-end gap-2">
+          <button
+            class="min-h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700"
+            type="button"
+            :disabled="isDeletingAccount"
+            @click="showDeleteConfirm = false"
+          >
+            Cancel
+          </button>
+          <button
+            class="min-h-10 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 disabled:cursor-wait disabled:opacity-60"
+            type="button"
+            :disabled="isDeletingAccount"
+            @click="confirmDeleteAccount"
+          >
+            {{ isDeletingAccount ? 'Deleting…' : 'Delete my account' }}
+          </button>
+        </div>
+      </section>
+    </div>
   </main>
 </template>

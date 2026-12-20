@@ -7,6 +7,16 @@ export interface Workout {
   name: string
   description: string | null
   public: boolean
+  created_by_id?: string | null
+  is_owner?: boolean
+  creator_name?: string | null
+  exercise_names?: string[]
+  is_published?: boolean
+  is_official?: boolean
+  is_flagged?: boolean
+  share_enabled?: boolean
+  published_at?: string | null
+  exercise_ids?: string[]
 }
 
 export interface WorkoutLogExercise {
@@ -73,6 +83,38 @@ export function useWorkouts() {
   const successMessage = useState<string | null>('workouts-success', () => null)
   const logDate = useState('workout-log-date', todayAsInputValue)
   const pendingLogDate = useState<string | null>('pending-workout-log-date', () => null)
+  const workoutCacheKey = 'fit-workouts-cache'
+  const workoutLogsCacheKey = 'fit-workout-logs-cache'
+  const activeSessionsCacheKey = 'fit-active-sessions-cache'
+
+  function readCache<T>(key: string, fallback: T): T {
+    if (!import.meta.client) return fallback
+    try {
+      const value = window.localStorage.getItem(key)
+      return value ? JSON.parse(value) as T : fallback
+    } catch {
+      return fallback
+    }
+  }
+
+  function writeCache<T>(key: string, value: T) {
+    if (!import.meta.client) return
+    try {
+      window.localStorage.setItem(key, JSON.stringify(value))
+    } catch {
+      // Storage can be unavailable in private or restricted browser contexts.
+    }
+  }
+
+  if (workouts.value.length === 0) {
+    workouts.value = readCache<Workout[]>(workoutCacheKey, [])
+  }
+  if (workoutLogs.value.length === 0) {
+    workoutLogs.value = readCache<WorkoutLog[]>(workoutLogsCacheKey, [])
+  }
+  if (activeSessions.value.length === 0) {
+    activeSessions.value = readCache<WorkoutLog[]>(activeSessionsCacheKey, [])
+  }
 
   async function loadWorkouts() {
     isLoading.value = true
@@ -80,8 +122,14 @@ export function useWorkouts() {
 
     try {
       workouts.value = await api.getWorkouts()
+      writeCache(workoutCacheKey, workouts.value)
     } catch (error) {
-      errorMessage.value = messageFrom(error)
+      if (workouts.value.length === 0) {
+        workouts.value = readCache<Workout[]>(workoutCacheKey, [])
+      }
+      errorMessage.value = workouts.value.length
+        ? 'Showing cached workout plans while the API is unavailable.'
+        : messageFrom(error)
     } finally {
       isLoading.value = false
     }
@@ -99,11 +147,29 @@ export function useWorkouts() {
       const active = inProgressSessions.map(toWorkoutLog)
       workoutLogs.value = logs.sort((a, b) => b.date.localeCompare(a.date))
       activeSessions.value = active.sort((a, b) => b.date.localeCompare(a.date))
+      writeCache(workoutLogsCacheKey, workoutLogs.value)
+      writeCache(activeSessionsCacheKey, activeSessions.value)
     } catch (error) {
-      errorMessage.value = messageFrom(error)
+      if (workoutLogs.value.length === 0) {
+        workoutLogs.value = readCache<WorkoutLog[]>(workoutLogsCacheKey, [])
+      }
+      if (activeSessions.value.length === 0) {
+        activeSessions.value = readCache<WorkoutLog[]>(activeSessionsCacheKey, [])
+      }
+      errorMessage.value = workoutLogs.value.length || activeSessions.value.length
+        ? 'Showing cached workout history while the API is unavailable.'
+        : messageFrom(error)
     } finally {
       isLoadingLogs.value = false
     }
+  }
+
+  async function deleteWorkoutSession(sessionId: string) {
+    await api.deleteWorkoutSession(sessionId)
+    workoutLogs.value = workoutLogs.value.filter(log => log.id !== sessionId)
+    activeSessions.value = activeSessions.value.filter(log => log.id !== sessionId)
+    writeCache(workoutLogsCacheKey, workoutLogs.value)
+    writeCache(activeSessionsCacheKey, activeSessions.value)
   }
 
   function lastLogFor(workoutId: string): WorkoutLog | undefined {
@@ -186,6 +252,7 @@ export function useWorkouts() {
     workoutHistory,
     loadWorkouts,
     loadWorkoutLogs,
+    deleteWorkoutSession,
     lastLogFor,
     formatDate,
     logWorkout
