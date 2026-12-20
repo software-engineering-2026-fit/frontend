@@ -1,4 +1,81 @@
 const TOKEN_STORAGE_KEY = 'fit_access_token'
+const REFRESH_TOKEN_STORAGE_KEY = 'fit_refresh_token'
+
+type RefreshOutcome = 'refreshed' | 'unauthenticated' | 'unavailable'
+let refreshInFlight: Promise<RefreshOutcome> | null = null
+
+function readStoredValue(key: string): string | null {
+  if (!import.meta.client) {
+    return null
+  }
+
+  try {
+    const persisted = window.localStorage.getItem(key)
+    if (persisted) return persisted
+  } catch {
+    // localStorage can be unavailable in private or restricted contexts.
+  }
+
+  try {
+    return window.sessionStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function readStoredToken(): string | null {
+  return readStoredValue(TOKEN_STORAGE_KEY)
+}
+
+function readStoredRefreshToken(): string | null {
+  return readStoredValue(REFRESH_TOKEN_STORAGE_KEY)
+}
+
+function writeStoredTokens(accessToken: string, refreshToken: string) {
+  if (!import.meta.client) {
+    return
+  }
+
+  let persisted = false
+  try {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, accessToken)
+    window.localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken)
+    persisted = true
+  } catch {
+    // Fall back to sessionStorage below.
+  }
+
+  try {
+    if (persisted) {
+      window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+      window.sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY)
+    } else {
+      window.sessionStorage.setItem(TOKEN_STORAGE_KEY, accessToken)
+      window.sessionStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken)
+    }
+  } catch {
+    // Storage can be unavailable in private or restricted contexts.
+  }
+}
+
+function clearStoredTokens() {
+  if (!import.meta.client) {
+    return
+  }
+
+  for (const key of [TOKEN_STORAGE_KEY, REFRESH_TOKEN_STORAGE_KEY]) {
+    try {
+      window.localStorage.removeItem(key)
+    } catch {
+      // Ignore unavailable storage.
+    }
+    try {
+      window.sessionStorage.removeItem(key)
+    } catch {
+      // Ignore unavailable storage.
+    }
+  }
+}
 
 export interface User {
   id: string
@@ -10,7 +87,9 @@ export interface User {
 
 interface AccessToken {
   access_token: string
+  refresh_token: string
   token_type: string
+  expires_in?: number
 }
 
 export class ApiRequestError extends Error {
@@ -42,8 +121,12 @@ function isAccessToken(value: unknown): value is AccessToken {
     isRecord(value)
     && typeof value.access_token === 'string'
     && value.access_token.length > 0
+    && typeof value.refresh_token === 'string'
+    && value.refresh_token.length > 0
     && typeof value.token_type === 'string'
     && value.token_type.toLowerCase() === 'bearer'
+    && (value.expires_in === undefined
+      || (typeof value.expires_in === 'number' && Number.isFinite(value.expires_in)))
   )
 }
 
@@ -118,11 +201,87 @@ export function useAuth() {
   const errorMessage = useState<string | null>('auth-error', () => null)
 
   function getToken(): string | null {
-    if (!import.meta.client) {
-      return null
+    return readStoredToken()
+  }
+
+  async function refreshSession(): Promise<RefreshOutcome> {
+    if (refreshInFlight) {
+      return refreshInFlight
     }
 
-    return window.sessionStorage.getItem(TOKEN_STORAGE_KEY)
+    refreshInFlight = (async (): Promise<RefreshOutcome> => {
+      const refreshToken = readStoredRefreshToken()
+      if (!refreshToken) {
+        clearStoredTokens()
+        user.value = null
+        return 'unauthenticated'
+      }
+
+      try {
+        const result = await requestApi(apiBaseUrl, '/auth/refresh', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ refresh_token: refreshToken })
+        })
+        if (!isAccessToken(result)) {
+          throw new Error('The API returned an invalid token response.')
+        }
+        writeStoredTokens(result.access_token, result.refresh_token)
+        return 'refreshed'
+      } catch (error) {
+        if (
+          error instanceof ApiRequestError
+          && (error.statusCode === 401 || error.statusCode === 403)
+        ) {
+          const latestRefreshToken = readStoredRefreshToken()
+          if (latestRefreshToken && latestRefreshToken !== refreshToken) {
+            return 'refreshed'
+          }
+          clearStoredTokens()
+          user.value = null
+          return 'unauthenticated'
+        }
+        return 'unavailable'
+      }
+    })().finally(() => {
+      refreshInFlight = null
+    })
+
+    return refreshInFlight
+  }
+
+  async function loadCurrentUser(): Promise<User | null> {
+    const token = getToken()
+    if (token) {
+      try {
+        return await fetchCurrentUser(token, apiBaseUrl)
+      } catch (error) {
+        if (!(error instanceof ApiRequestError && error.statusCode === 401)) {
+          throw error
+        }
+      }
+    }
+
+    const outcome = await refreshSession()
+    if (outcome === 'unauthenticated') {
+      return null
+    }
+    if (outcome === 'unavailable') {
+      throw new Error('Could not refresh your session.')
+    }
+    const refreshedToken = getToken()
+    if (!refreshedToken) {
+      return null
+    }
+    try {
+      return await fetchCurrentUser(refreshedToken, apiBaseUrl)
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.statusCode === 401) {
+        clearStoredTokens()
+        return null
+      }
+      throw error
+    }
   }
 
   async function initialize() {
@@ -134,20 +293,47 @@ export function useAuth() {
     errorMessage.value = null
 
     try {
-      const token = getToken()
-      if (token) {
-        user.value = await fetchCurrentUser(token, apiBaseUrl)
-      }
+      user.value = await loadCurrentUser()
     } catch (error) {
-      if (error instanceof ApiRequestError && error.statusCode === 401) {
-        window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+      if (error instanceof ApiRequestError && (error.statusCode === 401 || error.statusCode === 403)) {
+        clearStoredTokens()
         user.value = null
-      } else {
+      }
+      if (!(error instanceof ApiRequestError && error.statusCode === 401)) {
         errorMessage.value = messageFrom(error)
       }
     } finally {
       isInitialized.value = true
       isInitializing.value = false
+    }
+  }
+
+  async function authorizedRequest(path: string, init: RequestInit = {}): Promise<unknown> {
+    const send = () => {
+      const token = getToken()
+      if (!token) {
+        throw new ApiRequestError(401, 'Your session has expired. Please sign in again.')
+      }
+      const headers = new Headers(init.headers)
+      headers.set('authorization', `Bearer ${token}`)
+      return requestApi(apiBaseUrl, path, { ...init, headers })
+    }
+
+    try {
+      return await send()
+    } catch (error) {
+      if (!(error instanceof ApiRequestError && error.statusCode === 401)) {
+        throw error
+      }
+      const outcome = await refreshSession()
+      if (outcome === 'refreshed') {
+        return await send()
+      }
+      if (outcome === 'unauthenticated') {
+        signOut()
+        await navigateTo('/login')
+      }
+      throw error
     }
   }
 
@@ -171,7 +357,7 @@ export function useAuth() {
       }
 
       const signedInUser = await fetchCurrentUser(token.access_token, apiBaseUrl)
-      window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token.access_token)
+      writeStoredTokens(token.access_token, token.refresh_token)
       user.value = signedInUser
       isInitialized.value = true
       return true
@@ -212,9 +398,19 @@ export function useAuth() {
   }
 
   function signOut() {
-    window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+    const refreshToken = readStoredRefreshToken()
+    clearStoredTokens()
     user.value = null
     errorMessage.value = null
+    if (refreshToken && import.meta.client) {
+      void requestApi(apiBaseUrl, '/auth/logout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken })
+      }).catch(() => {
+        // Logging out locally is enough if the refresh token cannot be revoked.
+      })
+    }
   }
 
   async function editUserProfile(name: string) {
@@ -222,11 +418,8 @@ export function useAuth() {
       throw new Error('No user is currently signed in.')
     }
 
-    const result = await requestApi(apiBaseUrl, `/users/edit/username?new_username=${encodeURIComponent(name.trim())}`, {
-      method: 'PUT',
-      headers: {
-        authorization: `Bearer ${getToken()}`
-      }
+    const result = await authorizedRequest(`/users/edit/username?new_username=${encodeURIComponent(name.trim())}`, {
+      method: 'PUT'
     })
 
     if (isRecord(result) && typeof result.new_username === 'string') {
@@ -239,10 +432,9 @@ export function useAuth() {
       throw new Error('No user is currently signed in.')
     }
 
-    await requestApi(apiBaseUrl, '/auth/password', {
+    const result = await authorizedRequest('/auth/password', {
       method: 'PUT',
       headers: {
-        authorization: `Bearer ${getToken()}`,
         'content-type': 'application/json'
       },
       body: JSON.stringify({
@@ -250,6 +442,9 @@ export function useAuth() {
         new_password: newPassword
       })
     })
+    if (isAccessToken(result)) {
+      writeStoredTokens(result.access_token, result.refresh_token)
+    }
   }
 
   async function deleteAccount() {
@@ -257,11 +452,8 @@ export function useAuth() {
       throw new Error('No user is currently signed in.')
     }
 
-    await requestApi(apiBaseUrl, '/auth/me', {
-      method: 'DELETE',
-      headers: {
-        authorization: `Bearer ${getToken()}`
-      }
+    await authorizedRequest('/auth/me', {
+      method: 'DELETE'
     })
     signOut()
   }
@@ -280,7 +472,8 @@ export function useAuth() {
     signOut,
     editUserProfile,
     changePassword,
-    deleteAccount
+    deleteAccount,
+    authorizedRequest
   }
 
 }

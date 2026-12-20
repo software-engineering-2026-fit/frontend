@@ -8,7 +8,9 @@ export interface Workout {
   description: string | null
   public: boolean
   created_by_id?: string | null
+  imported_from_id?: string | null
   is_owner?: boolean
+  is_member?: boolean
   creator_name?: string | null
   exercise_names?: string[]
   is_published?: boolean

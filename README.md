@@ -40,7 +40,8 @@ The running API publishes its current schema at [http://localhost:8000/openapi.j
 - `/workouts/:id` — review a plan's exercises and targets.
 - `/workouts/:id/log` — record the completed exercises and session date.
 - `/calendar` — browse a month-by-month workout history and select a date to log a session.
-- `/account` — view your profile and sign out.
+- `/profile` — view your published workouts and ratings, or another user's profile at `/profile/:userId`.
+- `/account` — manage your account and sign out.
 
 Workout plans, exercises, and workout-session logs (including completed-session metrics) are saved through the API. The browser only keeps the authentication token for the current tab.
 

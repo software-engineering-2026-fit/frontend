@@ -1,4 +1,4 @@
-import { ApiRequestError, requestApi, useAuth } from './useAuth'
+import { ApiRequestError, useAuth } from './useAuth'
 import type { Workout } from './useWorkouts'
 
 export interface Exercise {
@@ -55,6 +55,20 @@ export interface WorkoutMember {
 export interface WorkoutShareStatus {
   enabled: boolean
   share_code: string | null
+}
+
+export interface UserProfileRating {
+  workout_id: string
+  workout_name: string
+  rating: number
+  creator_name: string | null
+}
+
+export interface UserProfile {
+  id: string
+  name: string
+  published_workouts: Workout[]
+  ratings: UserProfileRating[]
 }
 
 export type AdminReportStatus = 'new' | 'in_review' | 'resolved'
@@ -133,7 +147,9 @@ function normalizeWorkout(value: unknown): Workout | null {
     description: value.description ?? null,
     public: value.public === true || value.is_published === true,
     created_by_id: typeof value.created_by_id === 'string' ? value.created_by_id : null,
+    imported_from_id: typeof value.imported_from_id === 'string' ? value.imported_from_id : null,
     is_owner: typeof value.is_owner === 'boolean' ? value.is_owner : undefined,
+    is_member: typeof value.is_member === 'boolean' ? value.is_member : undefined,
     creator_name: typeof value.creator_name === 'string' ? value.creator_name : null,
     exercise_names: Array.isArray(value.exercise_names)
       && value.exercise_names.every(name => typeof name === 'string')
@@ -229,26 +245,9 @@ function isWorkoutSession(value: unknown): value is WorkoutSession {
 
 export function useWorkoutApi() {
   const auth = useAuth()
-  const apiBaseUrl = useRuntimeConfig().public.apiBaseUrl
 
   async function request(path: string, init: RequestInit = {}): Promise<unknown> {
-    const token = auth.getToken()
-    if (!token) {
-      throw new Error('Your session has expired. Please sign in again.')
-    }
-
-    const headers = new Headers(init.headers)
-    headers.set('authorization', `Bearer ${token}`)
-
-    try {
-      return await requestApi(apiBaseUrl, path, { ...init, headers })
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.statusCode === 401) {
-        auth.signOut()
-        await navigateTo('/login')
-      }
-      throw error
-    }
+    return auth.authorizedRequest(path, init)
   }
 
   async function getWorkout(workoutId: string): Promise<Workout> {
@@ -553,9 +552,9 @@ export function useWorkoutApi() {
     return result
   }
 
-  async function publishWorkout(workoutId: string): Promise<Workout> {
+  async function importWorkoutById(workoutId: string): Promise<Workout> {
     const result = normalizeWorkout(await request(
-      `/workouts/${encodeURIComponent(workoutId)}/publish`,
+      `/workouts/${encodeURIComponent(workoutId)}/import`,
       { method: 'POST' }
     ))
     if (!result) {
@@ -601,22 +600,6 @@ export function useWorkoutApi() {
       throw new Error('The API returned an invalid imported workout.')
     }
     return workout
-  }
-
-  async function getWeightHistory(): Promise<Array<{ id: string, weight: number, recorded_at: string }>> {
-    const result = await request('/social/weight')
-    if (!Array.isArray(result)) {
-      throw new Error('The API returned an invalid weight history.')
-    }
-    return result as Array<{ id: string, weight: number, recorded_at: string }>
-  }
-
-  async function addWeight(weight: number): Promise<void> {
-    await request('/social/weight', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ weight })
-    })
   }
 
   async function reportContent(contentType: 'exercise' | 'workout' | 'user', contentId: string, reason: string): Promise<void> {
@@ -886,6 +869,56 @@ export function useWorkoutApi() {
       }))
   }
 
+  async function getUserProfile(userId: string): Promise<UserProfile> {
+    const result = await request(`/users/${encodeURIComponent(userId)}/profile`)
+    if (
+      !isRecord(result)
+      || typeof result.id !== 'string'
+      || typeof result.name !== 'string'
+      || !Array.isArray(result.published_workouts)
+      || !Array.isArray(result.ratings)
+    ) {
+      throw new Error('The API returned an invalid user profile.')
+    }
+
+    const publishedWorkouts: Workout[] = []
+    for (const item of result.published_workouts) {
+      const workout = normalizeWorkout(item)
+      if (!workout) {
+        throw new Error('The API returned an invalid user profile.')
+      }
+      publishedWorkouts.push(workout)
+    }
+
+    const ratings: UserProfileRating[] = []
+    for (const item of result.ratings) {
+      if (
+        !isRecord(item)
+        || typeof item.workout_id !== 'string'
+        || typeof item.workout_name !== 'string'
+        || !Number.isInteger(item.rating)
+        || item.rating < 1
+        || item.rating > 5
+        || (item.creator_name !== null && typeof item.creator_name !== 'string')
+      ) {
+        throw new Error('The API returned an invalid user profile.')
+      }
+      ratings.push({
+        workout_id: item.workout_id,
+        workout_name: item.workout_name,
+        rating: item.rating,
+        creator_name: item.creator_name
+      })
+    }
+
+    return {
+      id: result.id,
+      name: result.name,
+      published_workouts: publishedWorkouts,
+      ratings
+    }
+  }
+
   return {
     getWorkouts,
     getWorkout,
@@ -906,12 +939,10 @@ export function useWorkoutApi() {
     deleteWorkoutSessionLog,
     deleteWorkoutSession,
     endWorkoutSession,
-    publishWorkout,
+    importWorkoutById,
     getWorkoutShareStatus,
     setWorkoutShareStatus,
     importWorkoutCode,
-    getWeightHistory,
-    addWeight,
     reportContent,
     setExerciseAvailability,
     getAdminReports,
@@ -932,6 +963,7 @@ export function useWorkoutApi() {
     followUser,
     unfollowUser,
     rateWorkout,
-    getUsers
+    getUsers,
+    getUserProfile
   }
 }

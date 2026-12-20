@@ -4,6 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
       target: ${NUXT_MODE:-dev}
+    restart: unless-stopped
     command: ["npm", "run", "${NUXT_MODE:-dev}", "--", "--host", "0.0.0.0"]
     ports:
       - "3000:3000"

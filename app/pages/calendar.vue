@@ -85,31 +85,31 @@ onMounted(() => {
   <main class="mx-auto w-full max-w-6xl px-4 pb-14 pt-8 sm:px-6 sm:pt-10 lg:px-8">
     <header class="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Workout history</h1>
+        <h1 class="text-3xl font-bold tracking-tight text-slate-950 dark:text-slate-50 sm:text-4xl">Workout history</h1>
       </div>
-      <div class="inline-flex w-fit items-center gap-2 rounded-full border border-violet-100 bg-white px-4 py-2 text-sm shadow-sm">
+      <div class="inline-flex w-fit items-center gap-2 rounded-full border border-violet-100 dark:border-violet-900/60 bg-white dark:bg-slate-900 px-4 py-2 text-sm shadow-sm">
         <span class="size-2 rounded-full bg-fuchsia-500" aria-hidden="true" />
-        <span class="font-semibold text-slate-900">{{ currentMonthCount }}</span>
-        <span class="text-slate-500">workouts this month</span>
+        <span class="font-semibold text-slate-900 dark:text-slate-100">{{ currentMonthCount }}</span>
+        <span class="text-slate-500 dark:text-slate-400">workouts this month</span>
       </div>
     </header>
 
-    <section class="overflow-hidden bg-white" aria-label="Workout history calendar">
-      <div class="flex flex-col gap-4 bg-gradient-to-r from-violet-50 via-fuchsia-50 to-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+    <section class="overflow-hidden bg-white dark:bg-slate-900" aria-label="Workout history calendar">
+      <div class="flex flex-col gap-4 bg-gradient-to-r from-violet-50 dark:from-violet-950/50 via-fuchsia-50 dark:via-fuchsia-950/40 to-white dark:to-slate-900 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
-          <h2 class="text-lg font-bold text-slate-900">{{ monthTitle }}</h2>
-          <p class="mt-0.5 text-xs text-slate-500">Select a day to log a workout</p>
+          <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">{{ monthTitle }}</h2>
+          <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Select a day to log a workout</p>
         </div>
         <div class="flex items-center gap-2">
           <button
-            class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-violet-200 hover:bg-violet-50"
+            class="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-sm transition hover:border-violet-200 dark:hover:border-violet-800/60 hover:bg-violet-50 dark:hover:bg-violet-950/40"
             type="button"
             @click="goToToday"
           >
             Today
           </button>
           <button
-            class="grid size-9 place-items-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-violet-200 hover:bg-violet-50"
+            class="grid size-9 place-items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 shadow-sm transition hover:border-violet-200 dark:hover:border-violet-800/60 hover:bg-violet-50 dark:hover:bg-violet-950/40"
             type="button"
             aria-label="Previous month"
             @click="shiftMonth(-1)"
@@ -119,7 +119,7 @@ onMounted(() => {
             </svg>
           </button>
           <button
-            class="grid size-9 place-items-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:border-violet-200 hover:bg-violet-50"
+            class="grid size-9 place-items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 shadow-sm transition hover:border-violet-200 dark:hover:border-violet-800/60 hover:bg-violet-50 dark:hover:bg-violet-950/40"
             type="button"
             aria-label="Next month"
             @click="shiftMonth(1)"
@@ -131,11 +131,11 @@ onMounted(() => {
         </div>
       </div>
 
-      <div class="grid grid-cols-7 border-b border-slate-100 bg-slate-50/80">
+      <div class="grid grid-cols-7 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/80">
         <div
           v-for="weekday in weekdays"
           :key="weekday"
-          class="px-1 py-2 text-center text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:px-3 sm:py-3 sm:text-xs"
+          class="px-1 py-2 text-center text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 sm:px-3 sm:py-3 sm:text-xs"
         >
           <span class="sm:hidden">{{ weekday.slice(0, 3) }}</span>
           <span class="hidden sm:inline">{{ weekday }}</span>
@@ -146,15 +146,15 @@ onMounted(() => {
         <div
           v-for="day in calendarDays"
           :key="day.key"
-          class="flex min-h-20 min-w-0 flex-col items-stretch gap-1 border-b border-r border-slate-100 p-1.5 sm:min-h-28 sm:gap-1.5 sm:p-2.5"
+          class="flex min-h-20 min-w-0 flex-col items-stretch gap-1 border-b border-r border-slate-100 dark:border-slate-800 p-1.5 sm:min-h-28 sm:gap-1.5 sm:p-2.5"
           :class="[
-            day.isCurrentMonth ? 'bg-white' : 'bg-slate-50/70 text-slate-400',
+            day.isCurrentMonth ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-800/70 text-slate-400 dark:text-slate-500',
             day.isToday ? 'ring-2 ring-inset ring-violet-400' : ''
           ]"
         >
           <button
-            class="grid size-6 shrink-0 place-items-center self-start rounded-full text-[11px] font-medium hover:bg-violet-100 sm:size-7 sm:text-xs"
-            :class="day.isToday ? 'bg-violet-700 font-bold text-white hover:bg-violet-800' : day.isCurrentMonth ? 'text-slate-700' : 'text-slate-400'"
+            class="grid size-6 shrink-0 place-items-center self-start rounded-full text-[11px] font-medium hover:bg-violet-100 dark:hover:bg-violet-900/50 sm:size-7 sm:text-xs"
+            :class="day.isToday ? 'bg-violet-700 font-bold text-white hover:bg-violet-800' : day.isCurrentMonth ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400 dark:text-slate-500'"
             type="button"
             :aria-label="`Log a workout on ${day.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}`"
             @click="selectDate(day.date)"
@@ -164,7 +164,7 @@ onMounted(() => {
           <button
             v-for="log in day.logs.slice(0, 3)"
             :key="log.id"
-            class="block w-full truncate rounded-sm bg-fuchsia-100 px-1.5 py-1 text-left text-[9px] font-medium leading-tight text-fuchsia-900 hover:bg-fuchsia-200 sm:px-2 sm:text-[11px]"
+            class="block w-full truncate rounded-sm bg-fuchsia-100 dark:bg-fuchsia-900/50 px-1.5 py-1 text-left text-[9px] font-medium leading-tight text-fuchsia-900 dark:text-fuchsia-200 hover:bg-fuchsia-200 dark:hover:bg-fuchsia-900/60 sm:px-2 sm:text-[11px]"
             :class="[
               day.isCurrentMonth ? '' : 'opacity-55',
               selectedLog?.id === log.id ? 'bg-violet-700 text-white hover:bg-violet-800' : ''
@@ -176,13 +176,13 @@ onMounted(() => {
           >
             {{ log.name }}
           </button>
-          <span v-if="day.logs.length > 3" class="px-1 text-[9px] font-medium text-violet-700">
+          <span v-if="day.logs.length > 3" class="px-1 text-[9px] font-medium text-violet-800 dark:text-violet-300">
             +{{ day.logs.length - 3 }} more
           </span>
         </div>
       </div>
 
-      <footer class="flex flex-col gap-2 bg-white px-4 py-3 text-[11px] text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <footer class="flex flex-col gap-2 bg-white dark:bg-slate-900 px-4 py-3 text-[11px] text-slate-500 dark:text-slate-400 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <span class="inline-flex items-center gap-2">
           <span class="size-2 rounded-full bg-fuchsia-500" aria-hidden="true" />
           Logged workout
@@ -193,16 +193,16 @@ onMounted(() => {
 
     <section
       v-if="selectedLog"
-      class="mt-4 border border-violet-200 bg-white"
+      class="mt-4 border border-violet-200 dark:border-violet-800/60 bg-white dark:bg-slate-900"
       aria-labelledby="logged-workout-title"
     >
-      <header class="flex items-start justify-between gap-4 border-b border-slate-200 bg-violet-50 px-4 py-3 sm:px-5">
+      <header class="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-700 bg-violet-50 dark:bg-violet-950/40 px-4 py-3 sm:px-5">
         <div>
-          <h2 id="logged-workout-title" class="font-semibold text-slate-950">{{ selectedLog.name }}</h2>
-          <p class="mt-0.5 text-sm text-slate-600">Logged {{ workoutData.formatDate(selectedLog.date) }}</p>
+          <h2 id="logged-workout-title" class="font-semibold text-slate-950 dark:text-slate-50">{{ selectedLog.name }}</h2>
+          <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Logged {{ workoutData.formatDate(selectedLog.date) }}</p>
         </div>
         <button
-          class="shrink-0 px-2 py-1 text-sm font-medium text-violet-800 hover:underline"
+          class="shrink-0 px-2 py-1 text-sm font-medium text-violet-800 dark:text-violet-300 hover:underline"
           type="button"
           @click="selectedLog = null"
         >
@@ -211,7 +211,7 @@ onMounted(() => {
       </header>
       <div v-if="selectedLog.exercises.length" class="overflow-x-auto">
         <table class="w-full min-w-[32rem] text-left text-sm">
-          <thead class="border-b border-slate-200 text-xs font-semibold text-slate-600">
+          <thead class="border-b border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-500 dark:text-slate-400">
             <tr>
               <th class="px-4 py-2 sm:px-5">Exercise</th>
               <th class="px-3 py-2">Weight</th>
@@ -219,23 +219,23 @@ onMounted(() => {
               <th class="px-3 py-2">Effort (1–5)</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100">
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
             <tr v-for="(exercise, index) in selectedLog.exercises" :key="`${exercise.exerciseId}-${index}`">
-              <th class="px-4 py-3 font-medium text-slate-900 sm:px-5">{{ exercise.exerciseName }}</th>
-              <td class="px-3 py-3 text-slate-700">{{ exercise.weight === null ? '—' : `${exercise.weight} kg` }}</td>
-              <td class="px-3 py-3 text-slate-700">{{ exercise.reps ?? '—' }}</td>
-              <td class="px-3 py-3 text-slate-700">{{ exercise.exhaustionLevel ?? '—' }}</td>
+              <th class="px-4 py-3 font-medium text-slate-900 dark:text-slate-100 sm:px-5">{{ exercise.exerciseName }}</th>
+              <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ exercise.weight === null ? '—' : `${exercise.weight} kg` }}</td>
+              <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ exercise.reps ?? '—' }}</td>
+              <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ exercise.exhaustionLevel ?? '—' }}</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p v-else class="px-4 py-4 text-sm text-slate-600 sm:px-5">No exercise entries were recorded.</p>
+      <p v-else class="px-4 py-4 text-sm text-slate-500 dark:text-slate-400 sm:px-5">No exercise entries were recorded.</p>
     </section>
 
-    <p v-if="workoutData.errorMessage.value" class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+    <p v-if="workoutData.errorMessage.value" class="mt-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-300" role="alert">
       {{ workoutData.errorMessage.value }}
     </p>
-    <p v-if="!workoutData.workoutLogs.value.length" class="mt-4 text-center text-xs text-slate-500">
+    <p v-if="!workoutData.workoutLogs.value.length" class="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">
       No workouts logged.
     </p>
   </main>

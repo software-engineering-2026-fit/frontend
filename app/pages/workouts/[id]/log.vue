@@ -384,44 +384,44 @@ async function finishSession() {
 <template>
   <main class="mx-auto w-full max-w-4xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
     <NuxtLink
-      class="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-violet-800"
+      class="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 dark:text-slate-400 transition hover:text-violet-800 dark:hover:text-violet-300"
       :to="workout ? `/workouts/${workout.id}` : '/workouts'"
     >
       <span aria-hidden="true">←</span> Workout details
     </NuxtLink>
 
-    <div v-if="isLoading" class="mt-8 rounded-3xl border border-violet-100 bg-white px-5 py-16 text-center text-sm text-slate-500" aria-live="polite">
+    <div v-if="isLoading" class="mt-8 rounded-3xl border border-violet-100 dark:border-violet-900/60 bg-white dark:bg-slate-900 px-5 py-16 text-center text-sm text-slate-500 dark:text-slate-400" aria-live="polite">
       Loading workout…
     </div>
-    <section v-else-if="errorMessage && !workout" class="mt-8 rounded-3xl border border-rose-200 bg-white p-6 shadow-sm" role="alert">
-      <h1 class="text-xl font-bold text-slate-900">Could not load this workout</h1>
-      <p class="mt-2 text-sm text-rose-800">{{ errorMessage }}</p>
+    <section v-else-if="errorMessage && !workout" class="mt-8 rounded-3xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-900 p-6 shadow-sm" role="alert">
+      <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">Could not load this workout</h1>
+      <p class="mt-2 text-sm text-rose-800 dark:text-rose-300">{{ errorMessage }}</p>
       <NuxtLink class="mt-5 inline-flex min-h-10 items-center rounded-xl bg-violet-700 px-4 text-sm font-semibold text-white hover:bg-violet-800" to="/workouts">
         Back to workout plans
       </NuxtLink>
     </section>
     <template v-else-if="workout">
       <header class="mt-7">
-        <h1 class="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+        <h1 class="text-3xl font-bold tracking-tight text-slate-950 dark:text-slate-50 sm:text-4xl">
           {{ activeSession ? 'Workout session' : 'Log workout' }}
         </h1>
-        <p class="mt-2 text-sm text-slate-600">{{ workout.name }}</p>
+        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ workout.name }}</p>
       </header>
 
       <div class="mt-7 space-y-4">
-        <section class="rounded-3xl border border-violet-100 bg-white p-5 shadow-sm sm:p-7">
-          <div class="flex items-end justify-between gap-3 border-b border-slate-100 pb-3">
+        <section class="rounded-3xl border border-violet-100 dark:border-violet-900/60 bg-white dark:bg-slate-900 p-5 shadow-sm sm:p-7">
+          <div class="flex items-end justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
             <div>
-              <h2 class="text-lg font-bold text-slate-900">Exercise logs</h2>
-              <p class="mt-1 text-sm text-slate-500">Add a row for each set or exercise entry.</p>
+              <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">Exercise logs</h2>
+              <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Add a row for each set or exercise entry.</p>
             </div>
-            <span class="shrink-0 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-800">{{ exercises.length }}</span>
+            <span class="shrink-0 rounded-full bg-violet-100 dark:bg-violet-900/50 px-3 py-1 text-xs font-bold text-violet-800 dark:text-violet-300">{{ exercises.length }}</span>
           </div>
 
-          <p v-if="!exercises.length" class="py-9 text-center text-sm text-slate-500">
+          <p v-if="!exercises.length" class="py-9 text-center text-sm text-slate-500 dark:text-slate-400">
             This workout has no exercises.
           </p>
-          <ol v-else class="divide-y divide-slate-100">
+          <ol v-else class="divide-y divide-slate-100 dark:divide-slate-800">
             <li v-for="(item, index) in exercises" :key="item.planned.exercise.id" class="py-5">
               <div class="flex items-center justify-between gap-3">
                 <button
@@ -431,38 +431,38 @@ async function finishSession() {
                   :aria-controls="`exercise-logs-${item.planned.exercise.id}`"
                   @click="toggleExerciseLogs(item)"
                 >
-                  <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-violet-100 text-sm font-bold text-violet-800">{{ index + 1 }}</span>
+                  <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-violet-100 dark:bg-violet-900/50 text-sm font-bold text-violet-800 dark:text-violet-300">{{ index + 1 }}</span>
                   <span class="min-w-0 flex-1">
-                    <span class="block font-semibold text-slate-900">{{ item.planned.exercise.name }}</span>
-                    <span v-if="item.planned.description" class="mt-0.5 block text-xs text-slate-500">
+                    <span class="block font-semibold text-slate-900 dark:text-slate-100">{{ item.planned.exercise.name }}</span>
+                    <span v-if="item.planned.description" class="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
                       {{ item.planned.description }}
                     </span>
                   </span>
-                  <svg class="size-4 shrink-0 text-slate-500 transition-transform" :class="{ 'rotate-180': item.isExpanded }" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <svg class="size-4 shrink-0 text-slate-500 dark:text-slate-400 transition-transform" :class="{ 'rotate-180': item.isExpanded }" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                     <path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" />
                   </svg>
                 </button>
-                <span class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                <span class="shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   {{ item.rows.length }} {{ item.rows.length === 1 ? 'log' : 'logs' }}
                 </span>
               </div>
               <div v-if="item.isExpanded" :id="`exercise-logs-${item.planned.exercise.id}`" class="mt-4">
-                <p v-if="!item.rows.length" class="mb-3 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
+                <p v-if="!item.rows.length" class="mb-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 px-4 py-3 text-sm text-slate-500 dark:text-slate-400">
                   No entries yet. Add a row to start logging.
                 </p>
                 <ol v-else class="space-y-3">
                   <li
                     v-for="(row, rowIndex) in item.rows"
                     :key="row.key"
-                    class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+                    class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-4"
                   >
                     <div class="mb-3 flex items-center justify-between gap-3">
-                      <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         Log {{ rowIndex + 1 }}
                       </p>
                       <button
                         v-if="!activeSession?.ended_at"
-                        class="grid size-8 shrink-0 place-items-center rounded-lg text-rose-700 transition hover:bg-rose-50 hover:text-rose-900 disabled:cursor-wait disabled:opacity-50"
+                        class="grid size-8 shrink-0 place-items-center rounded-lg text-rose-800 dark:text-rose-300 transition hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-900 disabled:cursor-wait disabled:opacity-50"
                         type="button"
                         :aria-label="`Remove log ${rowIndex + 1} for ${item.planned.exercise.name}`"
                         title="Remove row"
@@ -475,11 +475,11 @@ async function finishSession() {
                       </button>
                     </div>
                     <div class="grid gap-3 sm:grid-cols-3">
-                      <label class="text-xs font-semibold text-slate-700">
+                      <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
                         Weight (kg)
                         <input
                           v-model="row.weight"
-                          class="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 disabled:bg-slate-100"
+                          class="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 dark:focus:ring-violet-900/60 disabled:bg-slate-100 dark:disabled:bg-slate-800"
                           :disabled="isFinishing || isCancelling || removingRowKey !== null || Boolean(activeSession?.ended_at)"
                           :placeholder="valuePlaceholder(item.previous?.weight)"
                           min="0"
@@ -487,11 +487,11 @@ async function finishSession() {
                           type="number"
                         >
                       </label>
-                      <label class="text-xs font-semibold text-slate-700">
+                      <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
                         Reps completed
                         <input
                           v-model.number="row.reps"
-                          class="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 disabled:bg-slate-100"
+                          class="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 dark:focus:ring-violet-900/60 disabled:bg-slate-100 dark:disabled:bg-slate-800"
                           :disabled="isFinishing || isCancelling || removingRowKey !== null || Boolean(activeSession?.ended_at)"
                           :placeholder="valuePlaceholder(item.previous?.reps)"
                           min="1"
@@ -499,11 +499,11 @@ async function finishSession() {
                           type="number"
                         >
                       </label>
-                      <label class="text-xs font-semibold text-slate-700">
+                      <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">
                         Effort (1–5)
                         <input
                           v-model.number="row.exhaustionLevel"
-                          class="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 disabled:bg-slate-100"
+                          class="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 dark:focus:ring-violet-900/60 disabled:bg-slate-100 dark:disabled:bg-slate-800"
                           :disabled="isFinishing || isCancelling || removingRowKey !== null || Boolean(activeSession?.ended_at)"
                           :placeholder="valuePlaceholder(item.previous?.exhaustionLevel)"
                           max="5"
@@ -517,7 +517,7 @@ async function finishSession() {
                 </ol>
                 <button
                   v-if="!activeSession?.ended_at"
-                  class="mt-3 inline-flex min-h-9 items-center rounded-lg border border-violet-200 px-3 text-sm font-semibold text-violet-800 transition hover:bg-violet-50 disabled:opacity-50"
+                  class="mt-3 inline-flex min-h-9 items-center rounded-lg border border-violet-200 dark:border-violet-800/60 px-3 text-sm font-semibold text-violet-800 dark:text-violet-300 transition hover:bg-violet-50 dark:hover:bg-violet-950/40 disabled:opacity-50"
                   type="button"
                   :disabled="isFinishing || isCancelling || removingRowKey !== null"
                   @click="addLogRow(item)"
@@ -529,7 +529,7 @@ async function finishSession() {
           </ol>
         </section>
 
-        <p v-if="activeSession" class="text-sm text-slate-600" role="status" aria-live="polite">
+        <p v-if="activeSession" class="text-sm text-slate-500 dark:text-slate-400" role="status" aria-live="polite">
           <template v-if="autoSyncStatus === 'saving'">Syncing changes…</template>
           <template v-else-if="autoSyncStatus === 'pending'">Changes waiting to sync…</template>
           <template v-else-if="autoSyncStatus === 'saved'">All changes synced.</template>
@@ -537,21 +537,21 @@ async function finishSession() {
           <template v-else-if="autoSyncStatus === 'error'">Changes could not be synced. Edit a value to retry.</template>
           <template v-else>Changes sync automatically.</template>
         </p>
-        <p v-if="errorMessage" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">{{ errorMessage }}</p>
-        <p v-if="saved" class="border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-medium text-violet-800" role="status">
+        <p v-if="errorMessage" class="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-300" role="alert">{{ errorMessage }}</p>
+        <p v-if="saved" class="border border-violet-200 dark:border-violet-800/60 bg-violet-50 dark:bg-violet-950/40 px-4 py-3 text-sm font-medium text-violet-800 dark:text-violet-300" role="status">
           Workout completed for {{ workoutData.formatDate(workoutData.logDate.value) }} and synced with the API.
         </p>
 
         <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <NuxtLink
-            class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            class="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-5 text-sm font-semibold text-slate-700 dark:text-slate-300 transition hover:bg-slate-50 dark:hover:bg-slate-800/70"
             :to="`/`"
           >
             Back
           </NuxtLink>
           <button
             v-if="activeSession && !activeSession.ended_at"
-            class="inline-flex min-h-11 items-center justify-center rounded-xl border border-rose-200 bg-white px-5 text-sm font-semibold text-rose-800 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex min-h-11 items-center justify-center rounded-xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-900 px-5 text-sm font-semibold text-rose-800 dark:text-rose-300 transition hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:cursor-not-allowed disabled:opacity-50"
             type="button"
             :disabled="isFinishing || isCancelling || removingRowKey !== null"
             @click="openCancelConfirmation"
@@ -560,7 +560,7 @@ async function finishSession() {
           </button>
           <button
             v-if="activeSession && !activeSession.ended_at"
-            class="inline-flex min-h-11 items-center justify-center rounded-xl border border-amber-200 bg-white px-5 text-sm font-semibold text-amber-900 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex min-h-11 items-center justify-center rounded-xl border border-amber-100 dark:border-amber-900/60 bg-white dark:bg-slate-900 px-5 text-sm font-semibold text-amber-900 dark:text-amber-200 transition hover:bg-amber-50 dark:hover:bg-amber-950/40 disabled:cursor-not-allowed disabled:opacity-50"
             type="button"
             :disabled="isFinishing || isCancelling || removingRowKey !== null || autoSyncStatus === 'saving'"
             @click="finishSession"
@@ -577,15 +577,15 @@ async function finishSession() {
         aria-modal="true"
         aria-labelledby="cancel-session-title"
       >
-        <section class="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-5 shadow-xl">
-          <h2 id="cancel-session-title" class="text-lg font-bold text-slate-900">Cancel workout session?</h2>
-          <p class="mt-2 text-sm text-slate-600">
+        <section class="w-full max-w-md rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-900 p-5 shadow-xl">
+          <h2 id="cancel-session-title" class="text-lg font-bold text-slate-900 dark:text-slate-100">Cancel workout session?</h2>
+          <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
             This will discard all recorded entries in this session.
           </p>
-          <p v-if="errorMessage" class="mt-3 text-sm text-rose-700" role="alert">{{ errorMessage }}</p>
+          <p v-if="errorMessage" class="mt-3 text-sm text-rose-800 dark:text-rose-300" role="alert">{{ errorMessage }}</p>
           <div class="mt-5 flex justify-end gap-2">
             <button
-              class="min-h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700"
+              class="min-h-10 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-4 text-sm font-semibold text-slate-700 dark:text-slate-300"
               type="button"
               :disabled="isCancelling"
               @click="cancelDialogOpen = false"
