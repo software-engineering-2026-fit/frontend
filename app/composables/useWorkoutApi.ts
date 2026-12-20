@@ -48,7 +48,6 @@ export interface WorkoutSession {
 export interface WorkoutMember {
   user_id: string
   name: string
-  email: string
   owner: boolean
 }
 
@@ -302,7 +301,6 @@ export function useWorkoutApi() {
         isRecord(item)
         && typeof item.user_id === 'string'
         && typeof item.name === 'string'
-        && typeof item.email === 'string'
         && typeof item.owner === 'boolean'
       ))
     ) {
@@ -855,7 +853,7 @@ export function useWorkoutApi() {
     })
   }
 
-  async function getUsers(): Promise<Array<{ id: string, name: string, email: string }>> {
+  async function getUsers(): Promise<Array<{ id: string, name: string }>> {
     const result = await request('/users/')
     if (!Array.isArray(result)) {
       throw new Error('The API returned an invalid user list.')
@@ -864,8 +862,7 @@ export function useWorkoutApi() {
       .filter(item => isRecord(item) && typeof item.id === 'string' && typeof item.name === 'string')
       .map(item => ({
         id: String(item.id),
-        name: String(item.name),
-        email: typeof item.email === 'string' ? item.email : ''
+        name: String(item.name)
       }))
   }
 

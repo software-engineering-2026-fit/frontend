@@ -17,4 +17,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (!auth.user.value) {
     return navigateTo('/login')
   }
+
+  if ((to.path === '/admin' || to.path.startsWith('/admin/')) && !auth.user.value.is_admin) {
+    return navigateTo('/')
+  }
 })

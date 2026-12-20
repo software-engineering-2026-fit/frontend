@@ -5,7 +5,7 @@ import type { Workout } from '../composables/useWorkouts'
 const auth = useAuth()
 const api = useWorkoutApi()
 const workouts = ref<Workout[]>([])
-const users = ref<Array<{ id: string, name: string, email: string }>>([])
+const users = ref<Array<{ id: string, name: string }>>([])
 const openMenuId = ref<string | null>(null)
 const activeWorkoutId = ref<string | null>(null)
 const actionMode = ref<'report' | 'rate' | null>(null)

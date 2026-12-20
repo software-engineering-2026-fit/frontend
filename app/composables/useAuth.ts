@@ -1,69 +1,21 @@
-const TOKEN_STORAGE_KEY = 'fit_access_token'
-const REFRESH_TOKEN_STORAGE_KEY = 'fit_refresh_token'
+const LEGACY_TOKEN_KEYS = ['fit_access_token', 'fit_refresh_token'] as const
+const USER_CACHE_PREFIXES = [
+  'fit-workouts-cache',
+  'fit-workout-logs-cache',
+  'fit-active-sessions-cache',
+  'fit-exercises-cache'
+] as const
 
 type RefreshOutcome = 'refreshed' | 'unauthenticated' | 'unavailable'
+let inMemoryAccessToken: string | null = null
 let refreshInFlight: Promise<RefreshOutcome> | null = null
 
-function readStoredValue(key: string): string | null {
-  if (!import.meta.client) {
-    return null
-  }
-
-  try {
-    const persisted = window.localStorage.getItem(key)
-    if (persisted) return persisted
-  } catch {
-    // localStorage can be unavailable in private or restricted contexts.
-  }
-
-  try {
-    return window.sessionStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-
-function readStoredToken(): string | null {
-  return readStoredValue(TOKEN_STORAGE_KEY)
-}
-
-function readStoredRefreshToken(): string | null {
-  return readStoredValue(REFRESH_TOKEN_STORAGE_KEY)
-}
-
-function writeStoredTokens(accessToken: string, refreshToken: string) {
+function clearLegacyStoredTokens() {
   if (!import.meta.client) {
     return
   }
 
-  let persisted = false
-  try {
-    window.localStorage.setItem(TOKEN_STORAGE_KEY, accessToken)
-    window.localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken)
-    persisted = true
-  } catch {
-    // Fall back to sessionStorage below.
-  }
-
-  try {
-    if (persisted) {
-      window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
-      window.sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY)
-    } else {
-      window.sessionStorage.setItem(TOKEN_STORAGE_KEY, accessToken)
-      window.sessionStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken)
-    }
-  } catch {
-    // Storage can be unavailable in private or restricted contexts.
-  }
-}
-
-function clearStoredTokens() {
-  if (!import.meta.client) {
-    return
-  }
-
-  for (const key of [TOKEN_STORAGE_KEY, REFRESH_TOKEN_STORAGE_KEY]) {
+  for (const key of LEGACY_TOKEN_KEYS) {
     try {
       window.localStorage.removeItem(key)
     } catch {
@@ -77,6 +29,35 @@ function clearStoredTokens() {
   }
 }
 
+function clearClientCaches() {
+  if (import.meta.client) {
+    try {
+      const keysToRemove: string[] = []
+      for (let index = 0; index < window.localStorage.length; index += 1) {
+        const key = window.localStorage.key(index)
+        if (key && USER_CACHE_PREFIXES.some(prefix => key === prefix || key.startsWith(`${prefix}:`))) {
+          keysToRemove.push(key)
+        }
+      }
+      for (const key of keysToRemove) {
+        window.localStorage.removeItem(key)
+      }
+    } catch {
+      // Ignore unavailable storage.
+    }
+  }
+
+  useState<unknown[]>('workouts', () => []).value = []
+  useState<unknown[]>('workout-logs', () => []).value = []
+  useState<unknown[]>('active-workout-sessions', () => []).value = []
+}
+
+function clearSessionState() {
+  inMemoryAccessToken = null
+  clearLegacyStoredTokens()
+  clearClientCaches()
+}
+
 export interface User {
   id: string
   email: string
@@ -87,7 +68,6 @@ export interface User {
 
 interface AccessToken {
   access_token: string
-  refresh_token: string
   token_type: string
   expires_in?: number
 }
@@ -121,8 +101,6 @@ function isAccessToken(value: unknown): value is AccessToken {
     isRecord(value)
     && typeof value.access_token === 'string'
     && value.access_token.length > 0
-    && typeof value.refresh_token === 'string'
-    && value.refresh_token.length > 0
     && typeof value.token_type === 'string'
     && value.token_type.toLowerCase() === 'bearer'
     && (value.expires_in === undefined
@@ -201,7 +179,7 @@ export function useAuth() {
   const errorMessage = useState<string | null>('auth-error', () => null)
 
   function getToken(): string | null {
-    return readStoredToken()
+    return inMemoryAccessToken
   }
 
   async function refreshSession(): Promise<RefreshOutcome> {
@@ -210,34 +188,22 @@ export function useAuth() {
     }
 
     refreshInFlight = (async (): Promise<RefreshOutcome> => {
-      const refreshToken = readStoredRefreshToken()
-      if (!refreshToken) {
-        clearStoredTokens()
-        user.value = null
-        return 'unauthenticated'
-      }
-
       try {
         const result = await requestApi(apiBaseUrl, '/auth/refresh', {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ refresh_token: refreshToken })
+          credentials: 'include'
         })
         if (!isAccessToken(result)) {
           throw new Error('The API returned an invalid token response.')
         }
-        writeStoredTokens(result.access_token, result.refresh_token)
+        inMemoryAccessToken = result.access_token
         return 'refreshed'
       } catch (error) {
         if (
           error instanceof ApiRequestError
           && (error.statusCode === 401 || error.statusCode === 403)
         ) {
-          const latestRefreshToken = readStoredRefreshToken()
-          if (latestRefreshToken && latestRefreshToken !== refreshToken) {
-            return 'refreshed'
-          }
-          clearStoredTokens()
+          clearSessionState()
           user.value = null
           return 'unauthenticated'
         }
@@ -251,6 +217,7 @@ export function useAuth() {
   }
 
   async function loadCurrentUser(): Promise<User | null> {
+    clearLegacyStoredTokens()
     const token = getToken()
     if (token) {
       try {
@@ -277,7 +244,7 @@ export function useAuth() {
       return await fetchCurrentUser(refreshedToken, apiBaseUrl)
     } catch (error) {
       if (error instanceof ApiRequestError && error.statusCode === 401) {
-        clearStoredTokens()
+        clearSessionState()
         return null
       }
       throw error
@@ -296,7 +263,7 @@ export function useAuth() {
       user.value = await loadCurrentUser()
     } catch (error) {
       if (error instanceof ApiRequestError && (error.statusCode === 401 || error.statusCode === 403)) {
-        clearStoredTokens()
+        clearSessionState()
         user.value = null
       }
       if (!(error instanceof ApiRequestError && error.statusCode === 401)) {
@@ -348,6 +315,7 @@ export function useAuth() {
       })
       const token = await requestApi(apiBaseUrl, '/auth/token', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: form
       })
@@ -357,7 +325,8 @@ export function useAuth() {
       }
 
       const signedInUser = await fetchCurrentUser(token.access_token, apiBaseUrl)
-      writeStoredTokens(token.access_token, token.refresh_token)
+      clearSessionState()
+      inMemoryAccessToken = token.access_token
       user.value = signedInUser
       isInitialized.value = true
       return true
@@ -398,15 +367,13 @@ export function useAuth() {
   }
 
   function signOut() {
-    const refreshToken = readStoredRefreshToken()
-    clearStoredTokens()
+    clearSessionState()
     user.value = null
     errorMessage.value = null
-    if (refreshToken && import.meta.client) {
+    if (import.meta.client) {
       void requestApi(apiBaseUrl, '/auth/logout', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken })
+        credentials: 'include'
       }).catch(() => {
         // Logging out locally is enough if the refresh token cannot be revoked.
       })
@@ -434,6 +401,7 @@ export function useAuth() {
 
     const result = await authorizedRequest('/auth/password', {
       method: 'PUT',
+      credentials: 'include',
       headers: {
         'content-type': 'application/json'
       },
@@ -443,7 +411,7 @@ export function useAuth() {
       })
     })
     if (isAccessToken(result)) {
-      writeStoredTokens(result.access_token, result.refresh_token)
+      inMemoryAccessToken = result.access_token
     }
   }
 
@@ -453,7 +421,8 @@ export function useAuth() {
     }
 
     await authorizedRequest('/auth/me', {
-      method: 'DELETE'
+      method: 'DELETE',
+      credentials: 'include'
     })
     signOut()
   }

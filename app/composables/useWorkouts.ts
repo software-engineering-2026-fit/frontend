@@ -75,6 +75,7 @@ function toWorkoutLog(
 }
 
 export function useWorkouts() {
+  const auth = useAuth()
   const api = useWorkoutApi()
   const workouts = useState<Workout[]>('workouts', () => [])
   const workoutLogs = useState<WorkoutLog[]>('workout-logs', () => [])
@@ -85,12 +86,16 @@ export function useWorkouts() {
   const successMessage = useState<string | null>('workouts-success', () => null)
   const logDate = useState('workout-log-date', todayAsInputValue)
   const pendingLogDate = useState<string | null>('pending-workout-log-date', () => null)
-  const workoutCacheKey = 'fit-workouts-cache'
-  const workoutLogsCacheKey = 'fit-workout-logs-cache'
-  const activeSessionsCacheKey = 'fit-active-sessions-cache'
 
-  function readCache<T>(key: string, fallback: T): T {
+  function scopedCacheKey(prefix: string): string | null {
+    const userId = auth.user.value?.id
+    return userId ? `${prefix}:${userId}` : null
+  }
+
+  function readCache<T>(prefix: string, fallback: T): T {
     if (!import.meta.client) return fallback
+    const key = scopedCacheKey(prefix)
+    if (!key) return fallback
     try {
       const value = window.localStorage.getItem(key)
       return value ? JSON.parse(value) as T : fallback
@@ -99,8 +104,10 @@ export function useWorkouts() {
     }
   }
 
-  function writeCache<T>(key: string, value: T) {
+  function writeCache<T>(prefix: string, value: T) {
     if (!import.meta.client) return
+    const key = scopedCacheKey(prefix)
+    if (!key) return
     try {
       window.localStorage.setItem(key, JSON.stringify(value))
     } catch {
@@ -108,14 +115,20 @@ export function useWorkouts() {
     }
   }
 
-  if (workouts.value.length === 0) {
-    workouts.value = readCache<Workout[]>(workoutCacheKey, [])
-  }
-  if (workoutLogs.value.length === 0) {
-    workoutLogs.value = readCache<WorkoutLog[]>(workoutLogsCacheKey, [])
-  }
-  if (activeSessions.value.length === 0) {
-    activeSessions.value = readCache<WorkoutLog[]>(activeSessionsCacheKey, [])
+  const workoutCacheKey = 'fit-workouts-cache'
+  const workoutLogsCacheKey = 'fit-workout-logs-cache'
+  const activeSessionsCacheKey = 'fit-active-sessions-cache'
+
+  if (auth.user.value) {
+    if (workouts.value.length === 0) {
+      workouts.value = readCache<Workout[]>(workoutCacheKey, [])
+    }
+    if (workoutLogs.value.length === 0) {
+      workoutLogs.value = readCache<WorkoutLog[]>(workoutLogsCacheKey, [])
+    }
+    if (activeSessions.value.length === 0) {
+      activeSessions.value = readCache<WorkoutLog[]>(activeSessionsCacheKey, [])
+    }
   }
 
   async function loadWorkouts() {
