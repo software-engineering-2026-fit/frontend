@@ -3,7 +3,8 @@ const USER_CACHE_PREFIXES = [
   'fit-workouts-cache',
   'fit-workout-logs-cache',
   'fit-active-sessions-cache',
-  'fit-exercises-cache'
+  'fit-exercises-cache',
+  'fit-offline-queue'
 ] as const
 
 type RefreshOutcome = 'refreshed' | 'unauthenticated' | 'unavailable'

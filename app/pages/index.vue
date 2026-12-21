@@ -94,11 +94,18 @@ onMounted(() => {
               <p v-else class="mt-2 text-sm text-slate-500 dark:text-slate-400">No reps recorded yet.</p>
             </div>
             <NuxtLink
+              v-if="session.workoutId"
               class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-violet-700 px-4 text-sm font-semibold text-white transition hover:bg-violet-800"
               :to="`/workouts/${session.workoutId}/log?sessionId=${session.id}`"
             >
               Continue session
             </NuxtLink>
+            <span
+              v-else
+              class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-4 text-xs font-semibold text-slate-500 dark:text-slate-400"
+            >
+              Deleted workout
+            </span>
           </div>
         </li>
       </ul>

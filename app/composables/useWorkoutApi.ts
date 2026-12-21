@@ -1,4 +1,5 @@
 import { ApiRequestError, useAuth } from './useAuth'
+import { isOfflineNetworkError, isTempId, makeTempId, useOfflineQueue } from './useOfflineQueue'
 import type { Workout } from './useWorkouts'
 
 export interface Exercise {
@@ -38,7 +39,7 @@ export interface WorkoutSessionLog {
 export interface WorkoutSession {
   id: string
   user_workout_id: string
-  workout_id: string
+  workout_id: string | null
   workout_name: string
   date: string
   ended_at: string | null
@@ -230,7 +231,7 @@ function isWorkoutSession(value: unknown): value is WorkoutSession {
     isRecord(value)
     && typeof value.id === 'string'
     && typeof value.user_workout_id === 'string'
-    && typeof value.workout_id === 'string'
+    && (value.workout_id === null || typeof value.workout_id === 'string')
     && typeof value.workout_name === 'string'
     && typeof value.date === 'string'
     && !Number.isNaN(Date.parse(value.date))
@@ -244,6 +245,7 @@ function isWorkoutSession(value: unknown): value is WorkoutSession {
 
 export function useWorkoutApi() {
   const auth = useAuth()
+  const offlineQueue = useOfflineQueue()
 
   async function request(path: string, init: RequestInit = {}): Promise<unknown> {
     return auth.authorizedRequest(path, init)
@@ -309,12 +311,29 @@ export function useWorkoutApi() {
     return result as WorkoutMember[]
   }
 
-  const EXERCISES_CACHE_KEY = 'fit-exercises-cache'
+  const EXERCISES_CACHE_PREFIX = 'fit-exercises-cache'
+
+  // Custom exercises are private to their creator, so the cache is scoped per user.
+  function exercisesCacheKey(): string | null {
+    const userId = auth.user.value?.id
+    return userId ? `${EXERCISES_CACHE_PREFIX}:${userId}` : null
+  }
+
+  function removeLegacyExercisesCache() {
+    try {
+      window.localStorage.removeItem(EXERCISES_CACHE_PREFIX)
+    } catch {
+      // Ignore unavailable storage.
+    }
+  }
 
   function readExercisesCache(): Exercise[] | null {
     if (!import.meta.client) return null
+    removeLegacyExercisesCache()
+    const key = exercisesCacheKey()
+    if (!key) return null
     try {
-      const raw = window.localStorage.getItem(EXERCISES_CACHE_KEY)
+      const raw = window.localStorage.getItem(key)
       if (!raw) return null
       const parsed = JSON.parse(raw) as unknown
       if (!Array.isArray(parsed)) return null
@@ -332,8 +351,11 @@ export function useWorkoutApi() {
 
   function writeExercisesCache(exercises: Exercise[]) {
     if (!import.meta.client) return
+    removeLegacyExercisesCache()
+    const key = exercisesCacheKey()
+    if (!key) return
     try {
-      window.localStorage.setItem(EXERCISES_CACHE_KEY, JSON.stringify(exercises))
+      window.localStorage.setItem(key, JSON.stringify(exercises))
     } catch {
       // Storage can be unavailable in private or restricted browser contexts.
     }
@@ -380,47 +402,114 @@ export function useWorkoutApi() {
   }
 
   async function createExercise(exercise: Omit<Exercise, 'id'>): Promise<Exercise> {
-    const result = normalizeExercise(await request('/exercises/', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(exercise)
-    }))
-    if (!result) {
-      throw new Error('The API returned an invalid exercise.')
+    try {
+      const result = normalizeExercise(await request('/exercises/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(exercise)
+      }))
+      if (!result) {
+        throw new Error('The API returned an invalid exercise.')
+      }
+      return result
+    } catch (error) {
+      if (!isOfflineNetworkError(error)) throw error
+      const tempId = makeTempId('exercise')
+      const payload = {
+        name: exercise.name.trim(),
+        description: exercise.description ?? null,
+        muscle_group: exercise.muscle_group ?? null,
+        equipment: exercise.equipment ?? null
+      }
+      offlineQueue.enqueue({ type: 'create_exercise', tempId, data: payload })
+      const synthetic: Exercise = {
+        id: tempId,
+        ...payload,
+        created_by_id: auth.user.value?.id ?? null,
+        is_official: false,
+        is_flagged: false
+      }
+      const cached = readExercisesCache() ?? []
+      writeExercisesCache([...cached, synthetic])
+      return synthetic
     }
-    return result
   }
 
   async function createWorkout(name: string): Promise<Workout> {
-    const result = normalizeWorkout(await request('/workouts/', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
+    try {
+      const result = normalizeWorkout(await request('/workouts/', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          description: null,
+          public: false
+        })
+      }))
+      if (!result) {
+        throw new Error('The API returned an invalid workout.')
+      }
+      return result
+    } catch (error) {
+      if (!isOfflineNetworkError(error)) throw error
+      const tempId = makeTempId('workout')
+      offlineQueue.enqueue({ type: 'create_workout', tempId, name: name.trim() })
+      return {
+        id: tempId,
         name: name.trim(),
         description: null,
-        public: false
-      })
-    }))
-    if (!result) {
-      throw new Error('The API returned an invalid workout.')
+        public: false,
+        created_by_id: auth.user.value?.id ?? null,
+        is_owner: true,
+        is_member: true,
+        creator_name: auth.user.value?.name ?? null,
+        exercise_names: [],
+        is_published: false,
+        is_official: false,
+        share_enabled: false
+      }
     }
-    return result
   }
 
   async function updateWorkout(workoutId: string, name: string, description: string | null): Promise<Workout> {
-    const result = normalizeWorkout(await request(`/workouts/${encodeURIComponent(workoutId)}`, {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: name.trim(), description })
-    }))
-    if (!result) {
-      throw new Error('The API returned an invalid workout.')
+    if (!isTempId(workoutId)) {
+      try {
+        const result = normalizeWorkout(await request(`/workouts/${encodeURIComponent(workoutId)}`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: name.trim(), description })
+        }))
+        if (!result) {
+          throw new Error('The API returned an invalid workout.')
+        }
+        return result
+      } catch (error) {
+        if (!isOfflineNetworkError(error)) throw error
+      }
     }
-    return result
+    offlineQueue.enqueue({ type: 'update_workout', workoutId, name: name.trim(), description })
+    return {
+      id: workoutId,
+      name: name.trim(),
+      description,
+      public: false,
+      created_by_id: auth.user.value?.id ?? null,
+      is_owner: true,
+      is_member: true,
+      creator_name: auth.user.value?.name ?? null
+    }
   }
 
   async function deleteWorkout(workoutId: string): Promise<void> {
-    await request(`/workouts/${encodeURIComponent(workoutId)}`, { method: 'DELETE' })
+    if (!isTempId(workoutId)) {
+      try {
+        await request(`/workouts/${encodeURIComponent(workoutId)}`, { method: 'DELETE' })
+        return
+      } catch (error) {
+        if (!isOfflineNetworkError(error)) throw error
+      }
+    }
+    offlineQueue.enqueue({ type: 'delete_workout', workoutId })
   }
 
   async function addWorkoutExercise(
@@ -428,30 +517,46 @@ export function useWorkoutApi() {
     exerciseId: string,
     description: string | null
   ): Promise<void> {
-    const result = await request(
-      `/workouts/${encodeURIComponent(workoutId)}/exercises`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          exercise_id: exerciseId,
-          description
-        })
+    if (!isTempId(workoutId)) {
+      try {
+        const result = await request(
+          `/workouts/${encodeURIComponent(workoutId)}/exercises`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              exercise_id: exerciseId,
+              description
+            })
+          }
+        )
+        if (
+          !Array.isArray(result)
+          || !result.every(item => normalizeWorkoutExercise(item) !== null)
+        ) {
+          throw new Error('The API returned an invalid workout exercise list.')
+        }
+        return
+      } catch (error) {
+        if (!isOfflineNetworkError(error)) throw error
       }
-    )
-    if (
-      !Array.isArray(result)
-      || !result.every(item => normalizeWorkoutExercise(item) !== null)
-    ) {
-      throw new Error('The API returned an invalid workout exercise list.')
     }
+    offlineQueue.enqueue({ type: 'add_workout_exercise', workoutId, exerciseId, description })
   }
 
   async function deleteWorkoutExercise(workoutId: string, exerciseId: string): Promise<void> {
-    await request(
-      `/workouts/${encodeURIComponent(workoutId)}/exercises/${encodeURIComponent(exerciseId)}`,
-      { method: 'DELETE' }
-    )
+    if (!isTempId(workoutId)) {
+      try {
+        await request(
+          `/workouts/${encodeURIComponent(workoutId)}/exercises/${encodeURIComponent(exerciseId)}`,
+          { method: 'DELETE' }
+        )
+        return
+      } catch (error) {
+        if (!isOfflineNetworkError(error)) throw error
+      }
+    }
+    offlineQueue.enqueue({ type: 'delete_workout_exercise', workoutId, exerciseId })
   }
 
   async function getWorkoutSessions(): Promise<WorkoutSession[]> {
@@ -474,33 +579,70 @@ export function useWorkoutApi() {
     workoutId: string,
     date: string
   ): Promise<WorkoutSession> {
-    const result = await request('/workout-sessions/', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ workout_id: workoutId, date })
-    })
-    if (!isWorkoutSession(result)) {
-      throw new Error('The API returned an invalid workout session.')
+    if (!isTempId(workoutId)) {
+      try {
+        const result = await request('/workout-sessions/', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ workout_id: workoutId, date })
+        })
+        if (!isWorkoutSession(result)) {
+          throw new Error('The API returned an invalid workout session.')
+        }
+        return result
+      } catch (error) {
+        if (!isOfflineNetworkError(error)) throw error
+      }
     }
-    return result
+    const tempId = makeTempId('session')
+    offlineQueue.enqueue({ type: 'create_session', tempId, workoutId, date })
+    return {
+      id: tempId,
+      user_workout_id: tempId,
+      workout_id: workoutId,
+      workout_name: 'Offline workout',
+      date,
+      ended_at: null,
+      logs: []
+    }
   }
 
   async function addWorkoutSessionLog(
     sessionId: string,
     data: WorkoutSessionLogInput
   ): Promise<WorkoutSessionLog> {
-    const result = await request(
-      `/workout-sessions/${encodeURIComponent(sessionId)}/logs`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(data)
+    if (!isTempId(sessionId)) {
+      try {
+        const result = await request(
+          `/workout-sessions/${encodeURIComponent(sessionId)}/logs`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(data)
+          }
+        )
+        if (!isWorkoutSessionLog(result)) {
+          throw new Error('The API returned an invalid workout session log.')
+        }
+        return result
+      } catch (error) {
+        if (!isOfflineNetworkError(error)) throw error
       }
-    )
-    if (!isWorkoutSessionLog(result)) {
-      throw new Error('The API returned an invalid workout session log.')
     }
-    return result
+    const tempId = makeTempId('log')
+    const cachedExercises = readExercisesCache()
+    const match = cachedExercises?.find(item => item.id === data.exercise_id)
+    offlineQueue.enqueue({ type: 'add_session_log', tempId, sessionId, data })
+    return {
+      id: tempId,
+      workout_session_id: sessionId,
+      exercise_id: data.exercise_id,
+      exercise_name: match?.name ?? 'Exercise',
+      weight: data.weight,
+      reps: data.reps,
+      exhaustion_level: data.exhaustion_level,
+      timestamp: new Date().toISOString()
+    }
   }
 
   async function updateWorkoutSessionLog(
@@ -508,46 +650,97 @@ export function useWorkoutApi() {
     logId: string,
     data: WorkoutSessionLogInput
   ): Promise<WorkoutSessionLog> {
-    const result = await request(
-      `/workout-sessions/${encodeURIComponent(sessionId)}/logs/${encodeURIComponent(logId)}`,
-      {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          weight: data.weight,
-          reps: data.reps,
-          exhaustion_level: data.exhaustion_level
-        })
+    if (!isTempId(sessionId) && !isTempId(logId)) {
+      try {
+        const result = await request(
+          `/workout-sessions/${encodeURIComponent(sessionId)}/logs/${encodeURIComponent(logId)}`,
+          {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              weight: data.weight,
+              reps: data.reps,
+              exhaustion_level: data.exhaustion_level
+            })
+          }
+        )
+        if (!isWorkoutSessionLog(result)) {
+          throw new Error('The API returned an invalid updated workout session log.')
+        }
+        return result
+      } catch (error) {
+        if (!isOfflineNetworkError(error)) throw error
       }
-    )
-    if (!isWorkoutSessionLog(result)) {
-      throw new Error('The API returned an invalid updated workout session log.')
     }
-    return result
+    const cachedExercises = readExercisesCache()
+    const match = cachedExercises?.find(item => item.id === data.exercise_id)
+    offlineQueue.enqueue({ type: 'update_session_log', sessionId, logId, data })
+    return {
+      id: logId,
+      workout_session_id: sessionId,
+      exercise_id: data.exercise_id,
+      exercise_name: match?.name ?? 'Exercise',
+      weight: data.weight,
+      reps: data.reps,
+      exhaustion_level: data.exhaustion_level,
+      timestamp: new Date().toISOString()
+    }
   }
 
   async function deleteWorkoutSessionLog(sessionId: string, logId: string): Promise<void> {
-    await request(
-      `/workout-sessions/${encodeURIComponent(sessionId)}/logs/${encodeURIComponent(logId)}`,
-      { method: 'DELETE' }
-    )
+    if (!isTempId(sessionId) && !isTempId(logId)) {
+      try {
+        await request(
+          `/workout-sessions/${encodeURIComponent(sessionId)}/logs/${encodeURIComponent(logId)}`,
+          { method: 'DELETE' }
+        )
+        return
+      } catch (error) {
+        if (!isOfflineNetworkError(error)) throw error
+      }
+    }
+    offlineQueue.enqueue({ type: 'delete_session_log', sessionId, logId })
   }
 
   async function deleteWorkoutSession(sessionId: string): Promise<void> {
-    await request(`/workout-sessions/${encodeURIComponent(sessionId)}`, {
-      method: 'DELETE'
-    })
+    if (!isTempId(sessionId)) {
+      try {
+        await request(`/workout-sessions/${encodeURIComponent(sessionId)}`, {
+          method: 'DELETE'
+        })
+        return
+      } catch (error) {
+        if (!isOfflineNetworkError(error)) throw error
+      }
+    }
+    offlineQueue.enqueue({ type: 'delete_session', sessionId })
   }
 
   async function endWorkoutSession(sessionId: string): Promise<WorkoutSession> {
-    const result = await request(
-      `/workout-sessions/${encodeURIComponent(sessionId)}/end`,
-      { method: 'POST' }
-    )
-    if (!isWorkoutSession(result)) {
-      throw new Error('The API returned an invalid completed workout session.')
+    if (!isTempId(sessionId)) {
+      try {
+        const result = await request(
+          `/workout-sessions/${encodeURIComponent(sessionId)}/end`,
+          { method: 'POST' }
+        )
+        if (!isWorkoutSession(result)) {
+          throw new Error('The API returned an invalid completed workout session.')
+        }
+        return result
+      } catch (error) {
+        if (!isOfflineNetworkError(error)) throw error
+      }
     }
-    return result
+    offlineQueue.enqueue({ type: 'end_session', sessionId })
+    return {
+      id: sessionId,
+      user_workout_id: sessionId,
+      workout_id: sessionId,
+      workout_name: 'Offline workout',
+      date: new Date().toISOString(),
+      ended_at: new Date().toISOString(),
+      logs: []
+    }
   }
 
   async function importWorkoutById(workoutId: string): Promise<Workout> {

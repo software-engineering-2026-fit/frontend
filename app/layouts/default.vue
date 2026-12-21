@@ -1,6 +1,9 @@
 <script setup lang="ts">
 const auth = useAuth()
 const route = useRoute()
+const offlineQueue = useOfflineQueue()
+const workoutData = useWorkouts()
+const api = useWorkoutApi()
 const isOnline = ref(true)
 const accountMenuOpen = ref(false)
 const accountMenuRef = ref<HTMLElement | null>(null)
@@ -8,8 +11,24 @@ const { isDark, initTheme, toggleTheme } = useTheme()
 
 initTheme()
 
+async function syncOfflineChanges() {
+  if (!navigator.onLine || !auth.user.value) return
+  const synced = await offlineQueue.syncPending()
+  if (synced > 0) {
+    await Promise.all([
+      workoutData.loadWorkouts(),
+      workoutData.loadWorkoutLogs(),
+      api.searchExercises('', 100, 0).catch(() => {})
+    ])
+  }
+}
+
 function updateOnlineStatus() {
+  const wasOffline = !isOnline.value
   isOnline.value = navigator.onLine
+  if (isOnline.value && (wasOffline || offlineQueue.pendingCount.value > 0)) {
+    void syncOfflineChanges()
+  }
 }
 
 function closeAccountMenu(event: MouseEvent) {
@@ -26,7 +45,15 @@ watch(() => route.path, () => {
   accountMenuOpen.value = false
 })
 
+watch(() => auth.user.value?.id, () => {
+  offlineQueue.loadQueue(true)
+  if (isOnline.value && offlineQueue.pendingCount.value > 0) {
+    void syncOfflineChanges()
+  }
+})
+
 onMounted(() => {
+  offlineQueue.loadQueue()
   updateOnlineStatus()
   window.addEventListener('online', updateOnlineStatus)
   window.addEventListener('offline', updateOnlineStatus)
@@ -75,6 +102,14 @@ async function signOut() {
             to="/social"
           >
             Social
+          </NuxtLink>
+          <NuxtLink
+            v-if="auth.user.value"
+            class="inline-flex h-full items-center border-b-2 border-transparent px-3 text-sm font-semibold text-slate-500 dark:text-slate-400 hover:border-slate-400 dark:hover:border-slate-500 hover:text-slate-950 dark:hover:text-slate-50"
+            active-class="!border-violet-700 !text-slate-950 dark:!text-slate-50"
+            to="/data"
+          >
+            Data
           </NuxtLink>
         </nav>
 
@@ -183,7 +218,41 @@ async function signOut() {
       class="border-b border-amber-100 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-2 text-center text-xs font-semibold text-amber-900 dark:text-amber-200"
       role="status"
     >
-      You are offline. Cached workouts and history remain available.
+      You are offline. Changes are saved locally and will sync when you reconnect.
+      <span v-if="offlineQueue.pendingCount.value > 0">
+        ({{ offlineQueue.pendingCount.value }} pending)
+      </span>
+    </div>
+    <div
+      v-else-if="offlineQueue.isSyncing.value || offlineQueue.pendingCount.value > 0"
+      class="flex flex-wrap items-center justify-center gap-3 border-b border-violet-200 dark:border-violet-800/60 bg-violet-50 dark:bg-violet-950/40 px-4 py-2 text-center text-xs font-semibold text-violet-900 dark:text-violet-200"
+      role="status"
+    >
+      <span v-if="offlineQueue.isSyncing.value">
+        Syncing {{ offlineQueue.pendingCount.value }} pending {{ offlineQueue.pendingCount.value === 1 ? 'change' : 'changes' }}…
+      </span>
+      <span v-else-if="offlineQueue.syncError.value">
+        {{ offlineQueue.pendingCount.value }} unsynced {{ offlineQueue.pendingCount.value === 1 ? 'change' : 'changes' }} — {{ offlineQueue.syncError.value }}
+      </span>
+      <span v-else>
+        {{ offlineQueue.pendingCount.value }} pending {{ offlineQueue.pendingCount.value === 1 ? 'change' : 'changes' }} waiting to sync.
+      </span>
+      <button
+        v-if="!offlineQueue.isSyncing.value"
+        class="rounded-md border border-violet-300 dark:border-violet-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-semibold text-violet-800 dark:text-violet-200 hover:bg-violet-100 dark:hover:bg-violet-900/50"
+        type="button"
+        @click="syncOfflineChanges"
+      >
+        Sync now
+      </button>
+      <button
+        v-if="!offlineQueue.isSyncing.value && offlineQueue.syncError.value"
+        class="rounded-md border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+        type="button"
+        @click="offlineQueue.discardNextFailed"
+      >
+        Discard failed
+      </button>
     </div>
 
     <NuxtPage />

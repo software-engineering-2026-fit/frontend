@@ -4,6 +4,8 @@ import type { WorkoutLog } from '../composables/useWorkouts'
 const workoutData = useWorkouts()
 const visibleMonth = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
 const selectedLog = ref<WorkoutLog | null>(null)
+const expandedDayKey = ref<string | null>(null)
+const modalCloseButton = ref<HTMLButtonElement | null>(null)
 
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
@@ -18,6 +20,7 @@ function dateKey(date: Date): string {
 
 function shiftMonth(amount: number) {
   selectedLog.value = null
+  expandedDayKey.value = null
   visibleMonth.value = new Date(
     visibleMonth.value.getFullYear(),
     visibleMonth.value.getMonth() + amount,
@@ -35,6 +38,28 @@ function selectDate(date: Date) {
   workoutData.logDate.value = selectedDate
   workoutData.pendingLogDate.value = selectedDate
   navigateTo('/workouts')
+}
+
+function openLog(log: WorkoutLog) {
+  expandedDayKey.value = null
+  selectedLog.value = log
+  nextTick(() => {
+    modalCloseButton.value?.focus()
+  })
+}
+
+function closeLog() {
+  selectedLog.value = null
+}
+
+function onWindowKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    if (selectedLog.value) {
+      closeLog()
+    } else if (expandedDayKey.value) {
+      expandedDayKey.value = null
+    }
+  }
 }
 
 const monthTitle = computed(() => new Intl.DateTimeFormat('en-US', {
@@ -69,6 +94,7 @@ const calendarDays = computed(() => {
       date,
       key,
       dayNumber: date.getDate(),
+      columnIndex: index % 7,
       isCurrentMonth: date.getMonth() === month,
       isToday: key === today,
       logs: workoutData.workoutLogs.value.filter(log => log.date === key)
@@ -77,7 +103,12 @@ const calendarDays = computed(() => {
 })
 
 onMounted(() => {
+  window.addEventListener('keydown', onWindowKeydown)
   void workoutData.loadWorkoutLogs()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onWindowKeydown)
 })
 </script>
 
@@ -94,7 +125,7 @@ onMounted(() => {
       </div>
     </header>
 
-    <section class="overflow-hidden bg-white dark:bg-slate-900" aria-label="Workout history calendar">
+    <section class="overflow-visible bg-white dark:bg-slate-900" aria-label="Workout history calendar">
       <div class="flex flex-col gap-4 bg-gradient-to-r from-violet-50 dark:from-violet-950/50 via-fuchsia-50 dark:via-fuchsia-950/40 to-white dark:to-slate-900 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
           <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">{{ monthTitle }}</h2>
@@ -142,15 +173,18 @@ onMounted(() => {
         </div>
       </div>
 
-      <div class="grid grid-cols-7">
+      <div class="grid grid-cols-7 overflow-visible">
         <div
           v-for="day in calendarDays"
           :key="day.key"
-          class="flex min-h-20 min-w-0 flex-col items-stretch gap-1 border-b border-r border-slate-100 dark:border-slate-800 p-1.5 sm:min-h-28 sm:gap-1.5 sm:p-2.5"
+          class="group relative flex min-h-20 min-w-0 flex-col items-stretch gap-1 border-b border-r border-slate-100 dark:border-slate-800 p-1.5 sm:min-h-28 sm:gap-1.5 sm:p-2.5"
           :class="[
             day.isCurrentMonth ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-800/70 text-slate-400 dark:text-slate-500',
-            day.isToday ? 'ring-2 ring-inset ring-violet-400' : ''
+            day.isToday ? 'ring-2 ring-inset ring-violet-400' : '',
+            day.logs.length > 3 ? 'hover:z-30 focus-within:z-30' : '',
+            expandedDayKey === day.key ? 'z-30' : ''
           ]"
+          @mouseleave="expandedDayKey === day.key && (expandedDayKey = null)"
         >
           <button
             class="grid size-6 shrink-0 place-items-center self-start rounded-full text-[11px] font-medium hover:bg-violet-100 dark:hover:bg-violet-900/50 sm:size-7 sm:text-xs"
@@ -172,13 +206,60 @@ onMounted(() => {
             type="button"
             :title="`View logged details for ${log.name}`"
             :aria-label="`View logged details for ${log.name}`"
-            @click="selectedLog = log"
+            @click="openLog(log)"
           >
             {{ log.name }}
           </button>
-          <span v-if="day.logs.length > 3" class="px-1 text-[9px] font-medium text-violet-800 dark:text-violet-300">
+          <button
+            v-if="day.logs.length > 3"
+            class="self-start rounded px-1 py-0.5 text-[9px] font-medium text-violet-800 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/50 sm:text-[10px]"
+            type="button"
+            :aria-label="`Show all ${day.logs.length} workouts for ${day.date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`"
+            @click="expandedDayKey = expandedDayKey === day.key ? null : day.key"
+          >
             +{{ day.logs.length - 3 }} more
-          </span>
+          </button>
+
+          <div
+            v-if="day.logs.length > 3"
+            class="absolute top-0 z-40 min-w-full flex-col gap-1 rounded-lg border border-violet-200 dark:border-violet-800/70 bg-white dark:bg-slate-900 p-1.5 shadow-xl sm:min-w-[11.5rem] sm:gap-1.5 sm:p-2.5"
+            :class="[
+              day.columnIndex >= 5 ? 'right-0' : 'left-0',
+              expandedDayKey === day.key ? 'flex' : 'hidden group-hover:flex group-focus-within:flex'
+            ]"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <button
+                class="grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-medium hover:bg-violet-100 dark:hover:bg-violet-900/50 sm:size-7 sm:text-xs"
+                :class="day.isToday ? 'bg-violet-700 font-bold text-white hover:bg-violet-800' : day.isCurrentMonth ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400 dark:text-slate-500'"
+                type="button"
+                :aria-label="`Log a workout on ${day.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}`"
+                @click="selectDate(day.date)"
+              >
+                {{ day.dayNumber }}
+              </button>
+              <span class="text-[9px] font-medium text-violet-700 dark:text-violet-300 sm:text-[10px]">
+                {{ day.logs.length }} sessions
+              </span>
+            </div>
+            <div class="flex max-h-72 flex-col gap-1 overflow-y-auto sm:gap-1.5">
+              <button
+                v-for="log in day.logs"
+                :key="`expanded-${log.id}`"
+                class="block w-full truncate rounded-sm bg-fuchsia-100 dark:bg-fuchsia-900/50 px-1.5 py-1 text-left text-[9px] font-medium leading-tight text-fuchsia-900 dark:text-fuchsia-200 hover:bg-fuchsia-200 dark:hover:bg-fuchsia-900/60 sm:px-2 sm:text-[11px]"
+                :class="[
+                  day.isCurrentMonth ? '' : 'opacity-55',
+                  selectedLog?.id === log.id ? 'bg-violet-700 text-white hover:bg-violet-800' : ''
+                ]"
+                type="button"
+                :title="`View logged details for ${log.name}`"
+                :aria-label="`View logged details for ${log.name}`"
+                @click="openLog(log)"
+              >
+                {{ log.name }}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -191,46 +272,68 @@ onMounted(() => {
       </footer>
     </section>
 
-    <section
-      v-if="selectedLog"
-      class="mt-4 border border-violet-200 dark:border-violet-800/60 bg-white dark:bg-slate-900"
-      aria-labelledby="logged-workout-title"
-    >
-      <header class="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-700 bg-violet-50 dark:bg-violet-950/40 px-4 py-3 sm:px-5">
-        <div>
-          <h2 id="logged-workout-title" class="font-semibold text-slate-950 dark:text-slate-50">{{ selectedLog.name }}</h2>
-          <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Logged {{ workoutData.formatDate(selectedLog.date) }}</p>
-        </div>
-        <button
-          class="shrink-0 px-2 py-1 text-sm font-medium text-violet-800 dark:text-violet-300 hover:underline"
-          type="button"
-          @click="selectedLog = null"
+    <Teleport to="body">
+      <div
+        v-if="selectedLog"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]"
+        @click.self="closeLog"
+      >
+        <div
+          class="w-full max-w-2xl overflow-hidden rounded-xl border border-violet-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logged-workout-title"
         >
-          Close
-        </button>
-      </header>
-      <div v-if="selectedLog.exercises.length" class="overflow-x-auto">
-        <table class="w-full min-w-[32rem] text-left text-sm">
-          <thead class="border-b border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <tr>
-              <th class="px-4 py-2 sm:px-5">Exercise</th>
-              <th class="px-3 py-2">Weight</th>
-              <th class="px-3 py-2">Reps</th>
-              <th class="px-3 py-2">Effort (1–5)</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-            <tr v-for="(exercise, index) in selectedLog.exercises" :key="`${exercise.exerciseId}-${index}`">
-              <th class="px-4 py-3 font-medium text-slate-900 dark:text-slate-100 sm:px-5">{{ exercise.exerciseName }}</th>
-              <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ exercise.weight === null ? '—' : `${exercise.weight} kg` }}</td>
-              <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ exercise.reps ?? '—' }}</td>
-              <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ exercise.exhaustionLevel ?? '—' }}</td>
-            </tr>
-          </tbody>
-        </table>
+          <header class="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-700 bg-violet-50 dark:bg-violet-950/40 px-4 py-3 sm:px-5">
+            <div class="min-w-0">
+              <h2 id="logged-workout-title" class="truncate text-base font-semibold text-slate-950 dark:text-slate-50 sm:text-lg">{{ selectedLog.name }}</h2>
+              <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Logged {{ workoutData.formatDate(selectedLog.date) }}</p>
+            </div>
+            <button
+              ref="modalCloseButton"
+              class="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 dark:text-slate-400 transition hover:bg-violet-100 dark:hover:bg-violet-900/50 hover:text-violet-900 dark:hover:text-violet-200 focus:outline-none focus:ring-2 focus:ring-violet-500"
+              type="button"
+              aria-label="Close workout details"
+              @click="closeLog"
+            >
+              <svg class="size-5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" />
+              </svg>
+            </button>
+          </header>
+          <div class="max-h-[70vh] overflow-auto">
+            <table v-if="selectedLog.exercises.length" class="w-full min-w-[32rem] text-left text-sm">
+              <thead class="border-b border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th class="px-4 py-2.5 sm:px-5">Exercise</th>
+                  <th class="px-3 py-2.5">Weight</th>
+                  <th class="px-3 py-2.5">Reps</th>
+                  <th class="px-3 py-2.5">Effort (1–5)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                <tr v-for="(exercise, index) in selectedLog.exercises" :key="`${exercise.exerciseId}-${index}`">
+                  <th class="px-4 py-3 font-medium text-slate-900 dark:text-slate-100 sm:px-5">{{ exercise.exerciseName }}</th>
+                  <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ exercise.weight === null ? '—' : `${exercise.weight} kg` }}</td>
+                  <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ exercise.reps ?? '—' }}</td>
+                  <td class="px-3 py-3 text-slate-700 dark:text-slate-300">{{ exercise.exhaustionLevel ?? '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p v-else class="px-4 py-6 text-sm text-slate-500 dark:text-slate-400 sm:px-5">No exercise entries were recorded.</p>
+          </div>
+          <footer class="flex justify-end border-t border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900 px-4 py-3 sm:px-5">
+            <button
+              class="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-1.5 text-sm font-medium text-violet-800 dark:text-violet-300 shadow-sm transition hover:border-violet-300 dark:hover:border-violet-700 hover:bg-violet-50 dark:hover:bg-violet-950/40"
+              type="button"
+              @click="closeLog"
+            >
+              Close
+            </button>
+          </footer>
+        </div>
       </div>
-      <p v-else class="px-4 py-4 text-sm text-slate-500 dark:text-slate-400 sm:px-5">No exercise entries were recorded.</p>
-    </section>
+    </Teleport>
 
     <p v-if="workoutData.errorMessage.value" class="mt-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-300" role="alert">
       {{ workoutData.errorMessage.value }}

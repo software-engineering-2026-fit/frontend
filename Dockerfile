@@ -5,7 +5,7 @@ WORKDIR /app
 RUN npm install --global npm@11
 
 COPY package*.json ./
-RUN npm install --no-audit --no-fund --package-lock=true
+RUN npm ci --no-audit --no-fund
 
 COPY . .
 RUN npm run build
@@ -17,7 +17,7 @@ WORKDIR /app
 RUN npm install --global npm@11
 
 COPY package*.json ./
-RUN npm install --no-audit --no-fund --package-lock=true
+RUN npm ci --no-audit --no-fund
 
 COPY . .
 

@@ -31,7 +31,7 @@ export interface WorkoutLogExercise {
 
 export interface WorkoutLog {
   id: string
-  workoutId: string
+  workoutId: string | null
   name: string
   date: string
   exercises: WorkoutLogExercise[]
