@@ -8,16 +8,17 @@
 
   html.dark {
     color-scheme: dark;
-    background-color: #0f172a;
+    background-color: #0A0A0B;
   }
 
   html.dark body {
-    background-color: #0f172a;
+    background-color: #0A0A0B;
   }
 
   body {
     min-width: 320px;
     min-height: 100vh;
+    @apply bg-[#FAFAFA] text-zinc-950 dark:bg-[#0A0A0B] dark:text-[#FAFAFA];
   }
 
   button,

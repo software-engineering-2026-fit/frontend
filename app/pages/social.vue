@@ -108,19 +108,6 @@ async function refresh() {
   }
 }
 
-async function follow(userId: string) {
-  if (!auth.user.value || userId === auth.user.value.id) {
-    errorMessage.value = 'You cannot follow your own account.'
-    return
-  }
-  try {
-    await api.followUser(userId)
-    successMessage.value = 'User followed.'
-  } catch (error) {
-    errorMessage.value = messageFrom(error)
-  }
-}
-
 function openWorkoutMenu(workoutId: string) {
   openMenuId.value = openMenuId.value === workoutId ? null : workoutId
 }
@@ -180,14 +167,14 @@ async function rateWorkout() {
 </script>
 
 <template>
-  <main class="mx-auto w-full max-w-5xl px-4 pb-16 pt-10 sm:px-6 lg:px-8">
+  <main class="mx-auto w-full max-w-5xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
     <header>
-      <h1 class="text-3xl font-bold tracking-tight text-slate-950 dark:text-slate-50 sm:text-4xl">Social</h1>
+      <h1 class="text-2xl font-bold tracking-tight text-zinc-950 dark:text-[#FAFAFA] sm:text-3xl">Social</h1>
     </header>
 
     <div class="mt-5">
       <div class="relative">
-        <svg class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400 dark:text-[#71717A]" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="9" cy="9" r="5.5" />
           <path d="m13.5 13.5 3.5 3.5" />
         </svg>
@@ -195,108 +182,105 @@ async function rateWorkout() {
           id="social-search"
           v-model="searchQuery"
           type="search"
-          class="min-h-11 w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 pl-9 pr-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100 dark:focus:ring-violet-900/60"
+          class="min-h-10 w-full rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#161618] pl-9 pr-3 text-sm text-zinc-950 dark:text-[#FAFAFA] placeholder:text-zinc-400 dark:placeholder:text-[#71717A] focus:border-zinc-950 dark:focus:border-[#FAFAFA] focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-[#FAFAFA]"
           placeholder="Search users or published workouts"
           aria-label="Search users or published workouts"
         >
       </div>
     </div>
 
-    <p v-if="errorMessage" class="mt-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm text-rose-800 dark:text-rose-300" role="alert">
+    <p v-if="errorMessage" class="mt-4 rounded-md border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 px-4 py-3 text-sm text-rose-800 dark:text-rose-300" role="alert">
       {{ errorMessage }}
     </p>
-    <p v-if="successMessage" class="mt-4 rounded-xl border border-violet-200 dark:border-violet-800/60 bg-violet-50 dark:bg-violet-950/40 px-4 py-3 text-sm text-violet-800 dark:text-violet-300" role="status">
+    <p v-if="successMessage" class="mt-4 rounded-md border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300" role="status">
       {{ successMessage }}
     </p>
 
-    <section v-if="normalizedSearch" class="mt-4" aria-labelledby="user-results-title">
-      <h2 id="user-results-title" class="text-lg font-bold text-slate-900 dark:text-slate-100">Users</h2>
-      <p v-if="!matchingUsers.length" class="mt-3 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700 px-5 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+    <section v-if="normalizedSearch" class="mt-6" aria-labelledby="user-results-title">
+      <h2 id="user-results-title" class="text-sm font-semibold uppercase tracking-wider text-zinc-600 dark:text-[#A1A1AA]">Users</h2>
+      <p v-if="!matchingUsers.length" class="mt-2.5 rounded-lg border border-dashed border-zinc-200 dark:border-[#26262A] px-5 py-6 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]">
         No users match “{{ searchQuery.trim() }}”.
       </p>
-      <div v-else class="mt-3 grid gap-3 sm:grid-cols-2">
+      <div v-else class="mt-2.5 grid gap-2.5 sm:grid-cols-2">
         <article
           v-for="user in matchingUsers"
           :key="user.id"
-          class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4"
+          class="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] px-4 py-3 transition-colors hover:bg-zinc-50 dark:hover:bg-[#18181B]"
         >
-          <NuxtLink class="font-semibold text-slate-900 dark:text-slate-100 hover:text-violet-800 dark:hover:text-violet-300" :to="`/profile/${user.id}`">{{ user.name }}</NuxtLink>
-          <button class="min-h-9 rounded-lg border border-violet-300 dark:border-violet-700/70 px-3 text-xs font-semibold text-violet-800 dark:text-violet-300" type="button" @click="follow(user.id)">
-            Follow
-          </button>
+          <NuxtLink class="truncate text-sm font-semibold text-zinc-950 dark:text-[#FAFAFA] hover:underline" :to="`/profile/${user.id}`">{{ user.name }}</NuxtLink>
         </article>
       </div>
     </section>
 
-    <section class="mt-4" aria-labelledby="published-title">
-      <h2 id="published-title" class="text-lg font-bold text-slate-900 dark:text-slate-100">Recently published workouts</h2>
-      <p v-if="!workouts.length" class="mt-3 rounded-2xl border border-dashed border-violet-200 dark:border-violet-800/60 px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+    <section class="mt-6" aria-labelledby="published-title">
+      <h2 id="published-title" class="text-sm font-semibold uppercase tracking-wider text-zinc-600 dark:text-[#A1A1AA]">Recently published workouts</h2>
+      <p v-if="!workouts.length" class="mt-2.5 rounded-lg border border-dashed border-zinc-200 dark:border-[#26262A] px-5 py-10 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]">
         No published workouts yet.
       </p>
-      <p v-else-if="!filteredWorkouts.length" class="mt-3 rounded-2xl border border-dashed border-violet-200 dark:border-violet-800/60 px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+      <p v-else-if="!filteredWorkouts.length" class="mt-2.5 rounded-lg border border-dashed border-zinc-200 dark:border-[#26262A] px-5 py-10 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]">
         No published workouts match “{{ searchQuery.trim() }}”.
       </p>
-      <div v-else class="mt-3 grid gap-4">
-        <article v-for="workout in visibleWorkouts" :key="workout.id" class="relative rounded-2xl border border-violet-100 dark:border-violet-900/60 bg-white dark:bg-slate-900 p-5" :class="{ 'z-30': openMenuId === workout.id }">
-          <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <NuxtLink class="text-base font-bold text-slate-900 dark:text-slate-100 hover:text-violet-800 dark:hover:text-violet-300" :to="`/workouts/${workout.id}`">
+      <div v-else class="mt-2.5 grid gap-2.5">
+        <article v-for="workout in visibleWorkouts" :key="workout.id" class="relative rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] p-4 transition-colors hover:bg-zinc-50 dark:hover:bg-[#18181B]" :class="{ 'z-30': openMenuId === workout.id }">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div class="min-w-0">
+              <NuxtLink class="text-base font-semibold text-zinc-950 dark:text-[#FAFAFA] hover:underline" :to="`/workouts/${workout.id}`">
                 {{ workout.name }}
               </NuxtLink>
               <NuxtLink
                 v-if="workout.created_by_id"
-                class="mt-1.5 flex w-fit items-center gap-2 rounded-sm hover:text-violet-800 dark:hover:text-violet-300"
+                class="mt-1.5 flex w-fit items-center gap-2 rounded-md text-zinc-600 dark:text-[#A1A1AA] hover:text-zinc-950 dark:hover:text-[#FAFAFA]"
                 :to="`/profile/${workout.created_by_id}`"
                 :aria-label="`View ${workout.creator_name || 'creator'}'s profile`"
               >
-                <span class="grid size-8 place-items-center rounded-sm bg-violet-700 text-sm font-bold uppercase text-white" aria-hidden="true">
+                <span class="grid size-6 place-items-center rounded-md bg-zinc-950 dark:bg-[#FAFAFA] text-[11px] font-bold uppercase text-white dark:text-[#0A0A0B]" aria-hidden="true">
                   {{ workout.creator_name?.trim().charAt(0) || '?' }}
                 </span>
-                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ workout.creator_name || 'Unknown creator' }}</span>
+                <span class="text-xs font-medium">{{ workout.creator_name || 'Unknown creator' }}</span>
               </NuxtLink>
-              <div v-else class="mt-1.5 flex items-center gap-2">
-                <span class="grid size-8 place-items-center rounded-sm bg-violet-700 text-sm font-bold uppercase text-white" aria-hidden="true">
+              <div v-else class="mt-1.5 flex items-center gap-2 text-zinc-600 dark:text-[#A1A1AA]">
+                <span class="grid size-6 place-items-center rounded-md bg-zinc-950 dark:bg-[#FAFAFA] text-[11px] font-bold uppercase text-white dark:text-[#0A0A0B]" aria-hidden="true">
                   {{ workout.creator_name?.trim().charAt(0) || '?' }}
                 </span>
-                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{{ workout.creator_name || 'Unknown creator' }}</span>
+                <span class="text-xs font-medium">{{ workout.creator_name || 'Unknown creator' }}</span>
               </div>
-              <div v-if="workout.exercise_names" class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                <span v-for="exercise in workout.exercise_names.slice(0, 2)" :key="exercise" class="max-w-32 truncate rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-1">
+              <div v-if="workout.exercise_names" class="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+                <span v-for="exercise in workout.exercise_names.slice(0, 2)" :key="exercise" class="max-w-36 truncate rounded-md border border-zinc-200 dark:border-[#26262A] bg-zinc-100 dark:bg-[#161618] px-2 py-0.5 text-[11px] font-medium text-zinc-700 dark:text-[#A1A1AA]">
                   {{ exercise }}
                 </span>
-                <span v-if="workout.exercise_names.length > 2" class="grid size-6 place-items-center rounded-full bg-slate-200 dark:bg-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-300" :aria-label="`${workout.exercise_names.length - 2} more exercises`">
+                <span v-if="workout.exercise_names.length > 2" class="rounded-md bg-zinc-200 dark:bg-[#26262A] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-zinc-700 dark:text-[#FAFAFA]" :aria-label="`${workout.exercise_names.length - 2} more exercises`">
                   +{{ workout.exercise_names.length - 2 }}
                 </span>
               </div>
-              <p v-if="workout.description" class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ workout.description }}</p>
+              <p v-if="workout.description" class="mt-2 text-sm text-zinc-600 dark:text-[#A1A1AA]">{{ workout.description }}</p>
             </div>
-            <div class="flex items-center gap-2">
-              <span v-if="workout.is_official" class="rounded-full bg-violet-100 dark:bg-violet-900/50 px-3 py-1 text-xs font-bold text-violet-800 dark:text-violet-300">Official</span>
+            <div class="flex shrink-0 items-center gap-2">
+              <span v-if="workout.is_official" class="rounded-md border border-zinc-200 dark:border-[#26262A] bg-zinc-100 dark:bg-[#161618] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-900 dark:text-[#FAFAFA]">Official</span>
               <div class="relative">
                 <button
-                  class="grid size-9 place-items-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-violet-300 dark:hover:border-violet-700/70 hover:bg-violet-50 dark:hover:bg-violet-950/40"
+                  class="grid size-8 place-items-center rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#161618] text-zinc-700 dark:text-[#A1A1AA] transition-colors hover:bg-zinc-100 dark:hover:bg-[#18181B] hover:text-zinc-950 dark:hover:text-[#FAFAFA]"
                   type="button"
                   :aria-label="`Workout actions for ${workout.name}`"
                   :aria-expanded="openMenuId === workout.id"
                   @click="openWorkoutMenu(workout.id)"
                 >
-                  <svg class="size-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                  <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                     <circle cx="10" cy="4" r="1.5" />
                     <circle cx="10" cy="10" r="1.5" />
                     <circle cx="10" cy="16" r="1.5" />
                   </svg>
                 </button>
-                <div v-if="openMenuId === workout.id" class="absolute right-0 z-10 mt-2 w-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 py-1 shadow-lg">
+                <div v-if="openMenuId === workout.id" class="absolute right-0 z-10 mt-1.5 w-36 rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] py-1 shadow-lg">
                   <button
                     v-if="!(workout.is_owner ?? workout.created_by_id === auth.user.value?.id)"
-                    class="block w-full px-4 py-2 text-left text-sm text-slate-700 dark:text-slate-300 hover:bg-violet-50 dark:hover:bg-violet-950/40"
+                    class="block w-full px-3 py-1.5 text-left text-sm text-zinc-700 dark:text-[#A1A1AA] hover:bg-zinc-100 dark:hover:bg-[#18181B] hover:text-zinc-950 dark:hover:text-[#FAFAFA]"
                     type="button"
                     @click="openAction(workout, 'report')"
                   >
                     Report
                   </button>
                   <button
-                    class="block w-full px-4 py-2 text-left text-sm text-slate-700 dark:text-slate-300 hover:bg-violet-50 dark:hover:bg-violet-950/40"
+                    class="block w-full px-3 py-1.5 text-left text-sm text-zinc-700 dark:text-[#A1A1AA] hover:bg-zinc-100 dark:hover:bg-[#18181B] hover:text-zinc-950 dark:hover:text-[#FAFAFA]"
                     type="button"
                     @click="openAction(workout, 'rate')"
                   >
@@ -311,40 +295,40 @@ async function rateWorkout() {
       <div
         v-if="hasMoreWorkouts"
         ref="loadMoreSentinel"
-        class="flex justify-center py-4 text-xs font-medium text-slate-500 dark:text-slate-400"
+        class="flex justify-center py-4 text-xs font-medium text-zinc-600 dark:text-[#A1A1AA]"
         role="status"
       >
         Loading more workouts…
       </div>
     </section>
 
-    <div v-if="activeWorkout && actionMode" class="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4" role="dialog" aria-modal="true">
-      <section class="w-full max-w-md rounded-2xl border border-violet-200 dark:border-violet-800/60 bg-white dark:bg-slate-900 p-5 shadow-xl">
+    <div v-if="activeWorkout && actionMode" class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true">
+      <section class="w-full max-w-md rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] p-5 shadow-lg">
         <form v-if="actionMode === 'report'" @submit.prevent="reportWorkout">
-          <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">Report workout</h2>
-          <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ activeWorkout.name }}</p>
-          <label class="mt-4 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+          <h2 class="text-lg font-semibold text-zinc-950 dark:text-[#FAFAFA]">Report workout</h2>
+          <p class="mt-1 text-sm text-zinc-600 dark:text-[#A1A1AA]">{{ activeWorkout.name }}</p>
+          <label class="mt-4 block text-xs font-semibold text-zinc-700 dark:text-[#A1A1AA]">
             Reason
-            <textarea v-model="reportReason" class="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2 text-sm" rows="3" required />
+            <textarea v-model="reportReason" class="mt-1.5 w-full rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#161618] px-3 py-2 text-sm text-zinc-950 dark:text-[#FAFAFA] focus:border-zinc-950 dark:focus:border-[#FAFAFA] focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-[#FAFAFA]" rows="3" required />
           </label>
           <div class="mt-5 flex justify-end gap-2">
-            <button class="min-h-10 rounded-lg border border-slate-300 dark:border-slate-600 px-4 text-sm font-semibold text-slate-700 dark:text-slate-300" type="button" @click="closeAction">Cancel</button>
-            <button class="min-h-10 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white" type="submit">Report</button>
+            <button class="min-h-9 rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#161618] px-3.5 text-sm font-medium text-zinc-900 dark:text-[#FAFAFA] transition-colors hover:bg-zinc-100 dark:hover:bg-[#18181B]" type="button" @click="closeAction">Cancel</button>
+            <button class="min-h-9 rounded-md bg-rose-600 px-3.5 text-sm font-semibold text-white transition-colors hover:bg-rose-700 dark:bg-rose-700 dark:hover:bg-rose-600" type="submit">Report</button>
           </div>
         </form>
         <form v-else @submit.prevent="rateWorkout">
-          <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">Rate workout</h2>
-          <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ activeWorkout.name }}</p>
-          <label class="mt-4 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+          <h2 class="text-lg font-semibold text-zinc-950 dark:text-[#FAFAFA]">Rate workout</h2>
+          <p class="mt-1 text-sm text-zinc-600 dark:text-[#A1A1AA]">{{ activeWorkout.name }}</p>
+          <label class="mt-4 block text-xs font-semibold text-zinc-700 dark:text-[#A1A1AA]">
             Rating
-            <select v-model.number="selectedRating" class="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 text-sm">
+            <select v-model.number="selectedRating" class="mt-1.5 min-h-10 w-full rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#161618] px-3 text-sm tabular-nums text-zinc-950 dark:text-[#FAFAFA] focus:border-zinc-950 dark:focus:border-[#FAFAFA] focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-[#FAFAFA]">
               <option :value="0">Select 1–5</option>
               <option v-for="rating in 5" :key="rating" :value="rating">{{ rating }}</option>
             </select>
           </label>
           <div class="mt-5 flex justify-end gap-2">
-            <button class="min-h-10 rounded-lg border border-slate-300 dark:border-slate-600 px-4 text-sm font-semibold text-slate-700 dark:text-slate-300" type="button" @click="closeAction">Cancel</button>
-            <button class="min-h-10 rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white" type="submit">Submit rating</button>
+            <button class="min-h-9 rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#161618] px-3.5 text-sm font-medium text-zinc-900 dark:text-[#FAFAFA] transition-colors hover:bg-zinc-100 dark:hover:bg-[#18181B]" type="button" @click="closeAction">Cancel</button>
+            <button class="min-h-9 rounded-md bg-zinc-950 px-3.5 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 dark:bg-[#FAFAFA] dark:text-[#0A0A0B] dark:hover:bg-[#E4E4E7]" type="submit">Submit rating</button>
           </div>
         </form>
       </section>

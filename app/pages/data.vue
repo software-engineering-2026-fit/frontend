@@ -9,6 +9,7 @@ type SortDirection = 'asc' | 'desc'
 interface SetRecord {
   key: string
   sessionId: string
+  logId: string | null
   workoutId: string | null
   workoutName: string
   isDeletedWorkout: boolean
@@ -35,15 +36,6 @@ interface SessionPoint {
   breakdown: string
 }
 
-interface WeeklyBucket {
-  key: string
-  label: string
-  shortLabel: string
-  sessions: number
-  volume: number
-  startDate: string
-}
-
 interface ExerciseSummary {
   id: string
   name: string
@@ -53,7 +45,7 @@ interface ExerciseSummary {
 }
 
 const workoutData = useWorkouts()
-useHead({ title: 'Training data | L.O.G.' })
+useHead({ title: 'Data | L.O.G.' })
 
 const timeRanges: { value: TimeRange, label: string, days: number | null }[] = [
   { value: '30d', label: '30d', days: 30 },
@@ -64,10 +56,10 @@ const timeRanges: { value: TimeRange, label: string, days: number | null }[] = [
 ]
 
 const metricOptions: { value: ProgressionMetric, label: string, shortLabel: string, unit: string }[] = [
-  { value: 'maxWeight', label: 'Max Weight', shortLabel: 'Max weight', unit: 'kg' },
-  { value: 'totalVolume', label: 'Total Volume', shortLabel: 'Volume', unit: 'kg' },
-  { value: 'est1rm', label: 'Est. 1RM', shortLabel: 'Est. 1RM', unit: 'kg' },
-  { value: 'avgEffort', label: 'Avg Effort', shortLabel: 'Effort', unit: '/5' }
+  { value: 'maxWeight', label: 'Weight', shortLabel: 'weight', unit: 'kg' },
+  { value: 'totalVolume', label: 'Volume', shortLabel: 'volume', unit: 'kg' },
+  { value: 'est1rm', label: '1RM', shortLabel: 'estimated 1RM', unit: 'kg' },
+  { value: 'avgEffort', label: 'Effort', shortLabel: 'effort', unit: '/5' }
 ]
 
 const selectedRange = ref<TimeRange>('all')
@@ -77,7 +69,6 @@ const historySearch = ref('')
 const sortColumn = ref<SortColumn>('date')
 const sortDirection = ref<SortDirection>('desc')
 const activePointIndex = ref<number | null>(null)
-const activeWeekIndex = ref<number | null>(null)
 const exportNotice = ref<string | null>(null)
 
 let exportNoticeTimer: ReturnType<typeof setTimeout> | null = null
@@ -195,8 +186,6 @@ const exerciseSummaries = computed<ExerciseSummary[]>(() => {
     .sort((a, b) => b.sessionCount - a.sessionCount || b.setCount - a.setCount || a.name.localeCompare(b.name))
 })
 
-const topExercises = computed(() => exerciseSummaries.value.slice(0, 8))
-
 const selectedExercise = computed(() =>
   exerciseSummaries.value.find(item => item.id === selectedExerciseId.value) ?? null
 )
@@ -215,11 +204,6 @@ watch([selectedExerciseId, selectedRange, selectedMetric], () => {
   activePointIndex.value = null
 })
 
-watch(selectedRange, () => {
-  activeWeekIndex.value = null
-})
-
-// Flatten helper
 function flattenLogs(logs: WorkoutLog[], exerciseId?: string): SetRecord[] {
   const rows: SetRecord[] = []
   for (const log of logs) {
@@ -228,8 +212,9 @@ function flattenLogs(logs: WorkoutLog[], exerciseId?: string): SetRecord[] {
     log.exercises.forEach((entry, index) => {
       if (exerciseId && entry.exerciseId !== exerciseId) return
       rows.push({
-        key: `${log.id}-${entry.exerciseId}-${index}`,
+        key: `${log.id}-${entry.id ?? `${entry.exerciseId}-${index}`}`,
         sessionId: log.id,
+        logId: entry.id ?? null,
         workoutId: log.workoutId,
         workoutName,
         isDeletedWorkout,
@@ -247,100 +232,6 @@ function flattenLogs(logs: WorkoutLog[], exerciseId?: string): SetRecord[] {
   return rows
 }
 
-// --- Overview stats (in selected time range) ---
-const overviewStats = computed(() => {
-  const logs = filteredLogs.value
-  let totalSets = 0
-  let totalVolume = 0
-  let totalReps = 0
-  const weekSet = new Set<string>()
-  const uniqueExercises = new Set<string>()
-
-  for (const log of logs) {
-    const monday = startOfWeek(parseLocalDate(log.date))
-    weekSet.add(toIsoDate(monday))
-    for (const entry of log.exercises) {
-      totalSets += 1
-      uniqueExercises.add(entry.exerciseId)
-      if (entry.reps !== null && entry.reps > 0) totalReps += entry.reps
-      const vol = setVolume(entry.weight, entry.reps)
-      if (vol !== null) totalVolume += vol
-    }
-  }
-
-  const activeWeeks = weekSet.size
-  const avgSessionsPerWeek = activeWeeks > 0 ? logs.length / activeWeeks : 0
-
-  return {
-    totalSessions: logs.length,
-    totalSets,
-    totalReps,
-    totalVolume,
-    uniqueExercises: uniqueExercises.size,
-    activeWeeks,
-    avgSessionsPerWeek
-  }
-})
-
-function startOfWeek(date: Date): Date {
-  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-  const day = (d.getDay() + 6) % 7 // Monday = 0
-  d.setDate(d.getDate() - day)
-  return d
-}
-
-const weeklyBuckets = computed<WeeklyBucket[]>(() => {
-  const logs = filteredLogs.value
-  if (logs.length === 0) return []
-
-  const weekMap = new Map<string, { sessions: number, volume: number }>()
-  for (const log of logs) {
-    const key = toIsoDate(startOfWeek(parseLocalDate(log.date)))
-    const entry = weekMap.get(key) ?? { sessions: 0, volume: 0 }
-    entry.sessions += 1
-    for (const ex of log.exercises) {
-      const vol = setVolume(ex.weight, ex.reps)
-      if (vol !== null) entry.volume += vol
-    }
-    weekMap.set(key, entry)
-  }
-
-  const maxWeeks = selectedRange.value === '30d' ? 6 : 12
-  const endMonday = startOfWeek(new Date())
-  const buckets: WeeklyBucket[] = []
-
-  // For 'all' or longer ranges with older history, anchor to the latest logged week if today has no recent logs
-  const sortedKeys = Array.from(weekMap.keys()).sort()
-  const latestKey = sortedKeys[sortedKeys.length - 1]!
-  const latestMonday = parseLocalDate(latestKey)
-  const anchorMonday = latestMonday > endMonday ? latestMonday : endMonday
-
-  const firstKeyDate = parseLocalDate(sortedKeys[0]!)
-  const diffWeeks = Math.round((anchorMonday.getTime() - firstKeyDate.getTime()) / (7 * 86_400_000)) + 1
-  const count = Math.min(maxWeeks, Math.max(4, diffWeeks))
-
-  for (let i = count - 1; i >= 0; i -= 1) {
-    const weekStart = new Date(anchorMonday.getFullYear(), anchorMonday.getMonth(), anchorMonday.getDate() - i * 7)
-    const key = toIsoDate(weekStart)
-    const data = weekMap.get(key) ?? { sessions: 0, volume: 0 }
-    const shortLabel = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(weekStart)
-    buckets.push({
-      key,
-      label: `Week of ${shortLabel}`,
-      shortLabel,
-      sessions: data.sessions,
-      volume: data.volume,
-      startDate: key
-    })
-  }
-  return buckets
-})
-
-const maxWeeklySessions = computed(() =>
-  Math.max(1, ...weeklyBuckets.value.map(bucket => bucket.sessions))
-)
-
-// --- Selected exercise data (all-time for PRs, filtered for chart/table) ---
 const selectedExerciseAllSets = computed<SetRecord[]>(() => {
   if (!selectedExerciseId.value) return []
   return flattenLogs(allLogs.value, selectedExerciseId.value)
@@ -351,54 +242,31 @@ const selectedExerciseRangeSets = computed<SetRecord[]>(() => {
   return flattenLogs(filteredLogs.value, selectedExerciseId.value)
 })
 
-const personalRecords = computed(() => {
+const summaryStats = computed(() => {
   const allSets = selectedExerciseAllSets.value
   let bestWeight: number | null = null
-  let bestWeightDate: string | null = null
-  let bestEst1rm: number | null = null
-  let bestEst1rmDate: string | null = null
+  const volumeBySession = new Map<string, number>()
 
-  const volumeBySession = new Map<string, { volume: number, date: string }>()
   for (const s of allSets) {
     if (s.weight !== null && (bestWeight === null || s.weight > bestWeight)) {
       bestWeight = s.weight
-      bestWeightDate = s.date
-    }
-    if (s.est1rm !== null && (bestEst1rm === null || s.est1rm > bestEst1rm)) {
-      bestEst1rm = s.est1rm
-      bestEst1rmDate = s.date
     }
     if (s.volume !== null) {
-      const current = volumeBySession.get(s.sessionId)
-      if (current) {
-        current.volume += s.volume
-      } else {
-        volumeBySession.set(s.sessionId, { volume: s.volume, date: s.date })
-      }
+      volumeBySession.set(s.sessionId, (volumeBySession.get(s.sessionId) ?? 0) + s.volume)
     }
   }
 
-  let bestSessionVolume: number | null = null
-  let bestSessionVolumeDate: string | null = null
-  for (const entry of volumeBySession.values()) {
-    if (bestSessionVolume === null || entry.volume > bestSessionVolume) {
-      bestSessionVolume = entry.volume
-      bestSessionVolumeDate = entry.date
+  let peakVolume: number | null = null
+  for (const vol of volumeBySession.values()) {
+    if (peakVolume === null || vol > peakVolume) {
+      peakVolume = vol
     }
   }
-
-  const rangeSets = selectedExerciseRangeSets.value
-  const totalReps = rangeSets.reduce((sum, s) => sum + (s.reps ?? 0), 0)
 
   return {
     bestWeight,
-    bestWeightDate,
-    bestEst1rm,
-    bestEst1rmDate,
-    bestSessionVolume,
-    bestSessionVolumeDate,
-    totalSets: rangeSets.length,
-    totalReps
+    peakVolume,
+    totalSets: selectedExerciseRangeSets.value.length
   }
 })
 
@@ -617,6 +485,13 @@ function toggleSort(column: SortColumn) {
   }
 }
 
+function compareNullableNumber(a: number | null, b: number | null, dir: number): number {
+  if (a === null && b === null) return 0
+  if (a === null) return 1
+  if (b === null) return -1
+  return (a - b) * dir
+}
+
 const filteredHistoryRows = computed(() => {
   const query = historySearch.value.trim().toLocaleLowerCase()
   const rows = selectedExerciseRangeSets.value.filter((row) => {
@@ -648,11 +523,51 @@ const filteredHistoryRows = computed(() => {
   })
 })
 
-function compareNullableNumber(a: number | null, b: number | null, dir: number): number {
-  if (a === null && b === null) return 0
-  if (a === null) return 1
-  if (b === null) return -1
-  return (a - b) * dir
+const HISTORY_PAGE_SIZE = 20
+const historyPage = ref(1)
+const deleteTargetRow = ref<SetRecord | null>(null)
+const isDeletingRow = ref(false)
+const deleteError = ref<string | null>(null)
+
+const historyTotalPages = computed(() =>
+  Math.max(1, Math.ceil(filteredHistoryRows.value.length / HISTORY_PAGE_SIZE))
+)
+
+const paginatedHistoryRows = computed(() => {
+  const safePage = Math.min(Math.max(1, historyPage.value), historyTotalPages.value)
+  const start = (safePage - 1) * HISTORY_PAGE_SIZE
+  return filteredHistoryRows.value.slice(start, start + HISTORY_PAGE_SIZE)
+})
+
+watch([selectedExerciseId, selectedRange, historySearch, sortColumn, sortDirection], () => {
+  historyPage.value = 1
+})
+
+watch(historyTotalPages, (pages) => {
+  if (historyPage.value > pages) {
+    historyPage.value = pages
+  }
+})
+
+function askDeleteRow(row: SetRecord) {
+  if (!row.logId) return
+  deleteError.value = null
+  deleteTargetRow.value = row
+}
+
+async function confirmDeleteRow() {
+  const row = deleteTargetRow.value
+  if (!row || !row.logId || isDeletingRow.value) return
+  isDeletingRow.value = true
+  deleteError.value = null
+  try {
+    await workoutData.deleteWorkoutSessionLog(row.sessionId, row.logId)
+    deleteTargetRow.value = null
+  } catch (error) {
+    deleteError.value = error instanceof Error ? error.message : 'Could not delete set log.'
+  } finally {
+    isDeletingRow.value = false
+  }
 }
 
 // --- CSV Export ---
@@ -718,10 +633,6 @@ function exportSelectedExerciseCsv() {
   downloadCsv(`${slug}-logs-${toIsoDate(new Date())}.csv`, selectedExerciseAllSets.value)
 }
 
-function exportAllLogsCsv() {
-  downloadCsv(`all-workout-logs-${toIsoDate(new Date())}.csv`, flattenLogs(allLogs.value))
-}
-
 onMounted(() => {
   void workoutData.loadWorkoutLogs()
 })
@@ -732,44 +643,27 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="mx-auto w-full max-w-6xl px-4 pb-16 pt-8 sm:px-6 sm:pt-10 lg:px-8">
-    <!-- Page header -->
-    <header class="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 class="text-3xl font-bold tracking-tight text-slate-950 dark:text-slate-50 sm:text-4xl">Training data</h1>
-        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Track how your strength, volume, and effort evolve across sessions.
-        </p>
-      </div>
+  <main class="mx-auto w-full max-w-5xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+    <!-- Minimal header -->
+    <header class="mb-6 flex items-center justify-between gap-4">
+      <h1 class="text-3xl font-bold tracking-tight text-zinc-950 dark:text-[#FAFAFA]">Data</h1>
 
-      <div v-if="allLogs.length > 0" class="flex flex-wrap items-center gap-2">
-        <button
-          v-if="selectedExercise"
-          class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-700"
-          type="button"
-          @click="exportSelectedExerciseCsv"
-        >
-          <svg class="size-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M3.5 14v1.5a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V14" />
-          </svg>
-          Export exercise CSV
-        </button>
-        <button
-          class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-700"
-          type="button"
-          @click="exportAllLogsCsv"
-        >
-          <svg class="size-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M3.5 14v1.5a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V14" />
-          </svg>
-          Export all CSV
-        </button>
-      </div>
+      <button
+        v-if="allLogs.length > 0 && selectedExercise"
+        class="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-950 dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]"
+        type="button"
+        @click="exportSelectedExerciseCsv"
+      >
+        <svg class="size-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M3.5 14v1.5a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V14" />
+        </svg>
+        Export CSV
+      </button>
     </header>
 
     <div
       v-if="exportNotice"
-      class="mb-4 rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:text-emerald-200"
+      class="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-200"
       role="status"
     >
       {{ exportNotice }}
@@ -777,7 +671,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="workoutData.errorMessage.value"
-      class="mb-4 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-sm font-medium text-amber-900 dark:text-amber-200"
+      class="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
       role="status"
     >
       {{ workoutData.errorMessage.value }}
@@ -786,7 +680,7 @@ onBeforeUnmount(() => {
     <!-- Loading state -->
     <div
       v-if="workoutData.isLoadingLogs.value && allLogs.length === 0"
-      class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-10 text-center text-sm text-slate-500 dark:text-slate-400"
+      class="py-12 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]"
     >
       Loading training logs…
     </div>
@@ -794,598 +688,460 @@ onBeforeUnmount(() => {
     <!-- Empty state -->
     <section
       v-else-if="allLogs.length === 0"
-      class="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-10 text-center"
+      class="rounded-lg border border-dashed border-zinc-300 bg-white px-6 py-12 text-center dark:border-[#26262A] dark:bg-[#121214]"
     >
-      <div class="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300">
-        <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 19h16M7 16V9m5 7V5m5 11v-4" />
-        </svg>
-      </div>
-      <h2 class="text-lg font-semibold text-slate-950 dark:text-slate-50">No training data yet</h2>
-      <p class="mx-auto mt-1 max-w-md text-sm text-slate-500 dark:text-slate-400">
-        Complete and log your first workout session to unlock weight progression charts, personal records, and volume analytics.
+      <h2 class="text-base font-semibold text-zinc-950 dark:text-[#FAFAFA]">No training data yet</h2>
+      <p class="mx-auto mt-1 max-w-sm text-sm text-zinc-600 dark:text-[#A1A1AA]">
+        Log your first workout session to see progression charts and set history.
       </p>
       <NuxtLink
-        class="mt-5 inline-flex min-h-10 items-center justify-center rounded-xl bg-violet-700 px-5 text-sm font-semibold text-white transition hover:bg-violet-800"
+        class="mt-5 inline-flex min-h-9 items-center justify-center rounded-md bg-zinc-950 px-4 text-sm font-medium text-white transition hover:bg-zinc-800 dark:bg-[#FAFAFA] dark:text-[#0A0A0B] dark:hover:bg-[#E4E4E7]"
         to="/workouts"
       >
         Go to workouts
       </NuxtLink>
     </section>
 
-    <!-- Main dashboard content -->
-    <div v-else class="space-y-8">
-      <!-- Time range filter bar -->
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div
-          class="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-1"
-          role="group"
-          aria-label="Time range filter"
-        >
-          <button
-            v-for="range in timeRanges"
-            :key="range.value"
-            class="min-w-11 rounded-lg px-3 py-1.5 text-xs font-semibold transition"
-            :class="selectedRange === range.value
-              ? 'bg-violet-700 text-white shadow-sm'
-              : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/60 hover:text-slate-950 dark:hover:text-slate-50'"
-            type="button"
-            :aria-pressed="selectedRange === range.value"
-            @click="selectedRange = range.value"
+    <!-- Main content directly on canvas -->
+    <div v-else class="space-y-6">
+      <!-- Single toolbar -->
+      <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div class="w-full md:w-64">
+          <label for="exercise-select" class="sr-only">Select exercise</label>
+          <select
+            id="exercise-select"
+            v-model="selectedExerciseId"
+            class="h-9 w-full rounded-md border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-950 focus:border-zinc-950 focus:outline-none dark:border-[#26262A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:focus:border-[#FAFAFA]"
           >
-            {{ range.label }}
-          </button>
-        </div>
-        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">
-          Showing {{ overviewStats.totalSessions }} {{ overviewStats.totalSessions === 1 ? 'session' : 'sessions' }}
-          <span v-if="selectedRange !== 'all'">in the last {{ timeRanges.find(r => r.value === selectedRange)?.label }}</span>
-          <span v-else>all-time</span>
-        </p>
-      </div>
-
-      <!-- Overall training overview -->
-      <section aria-labelledby="overview-heading" class="space-y-4">
-        <h2 id="overview-heading" class="text-lg font-bold tracking-tight text-slate-950 dark:text-slate-50">
-          Training overview
-        </h2>
-
-        <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Sessions</p>
-            <p class="mt-1 text-2xl font-bold tracking-tight text-slate-950 dark:text-slate-50">
-              {{ formatNumber(overviewStats.totalSessions, 0) }}
-            </p>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {{ formatNumber(overviewStats.avgSessionsPerWeek, 1) }} / active week
-            </p>
-          </div>
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Total volume</p>
-            <p class="mt-1 text-2xl font-bold tracking-tight text-slate-950 dark:text-slate-50">
-              {{ formatVolumeCompact(overviewStats.totalVolume) }}
-            </p>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              weight × reps lifted
-            </p>
-          </div>
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Sets logged</p>
-            <p class="mt-1 text-2xl font-bold tracking-tight text-slate-950 dark:text-slate-50">
-              {{ formatNumber(overviewStats.totalSets, 0) }}
-            </p>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {{ formatNumber(overviewStats.totalReps, 0) }} total reps
-            </p>
-          </div>
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Exercises trained</p>
-            <p class="mt-1 text-2xl font-bold tracking-tight text-slate-950 dark:text-slate-50">
-              {{ formatNumber(overviewStats.uniqueExercises, 0) }}
-            </p>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              {{ overviewStats.activeWeeks }} active {{ overviewStats.activeWeeks === 1 ? 'week' : 'weeks' }}
-            </p>
-          </div>
+            <option v-for="exercise in exerciseSummaries" :key="exercise.id" :value="exercise.id">
+              {{ exercise.name }} ({{ exercise.sessionCount }} {{ exercise.sessionCount === 1 ? 'session' : 'sessions' }})
+            </option>
+          </select>
         </div>
 
-        <div class="grid gap-4 lg:grid-cols-3">
-          <!-- Weekly sessions bar chart -->
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 sm:p-5 lg:col-span-2">
-            <div class="mb-3 flex items-center justify-between gap-2">
-              <h3 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Weekly sessions</h3>
-              <span
-                v-if="activeWeekIndex !== null && weeklyBuckets[activeWeekIndex]"
-                class="text-xs font-medium text-violet-700 dark:text-violet-300"
-              >
-                {{ weeklyBuckets[activeWeekIndex]!.label }}:
-                {{ weeklyBuckets[activeWeekIndex]!.sessions }} {{ weeklyBuckets[activeWeekIndex]!.sessions === 1 ? 'session' : 'sessions' }}
-                ({{ formatVolumeCompact(weeklyBuckets[activeWeekIndex]!.volume) }})
-              </span>
-              <span v-else class="text-xs text-slate-500 dark:text-slate-400">
-                Hover a bar for details
-              </span>
-            </div>
-
-            <div v-if="weeklyBuckets.length === 0" class="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
-              No sessions recorded in this time range.
-            </div>
-            <div v-else class="w-full overflow-x-auto">
-              <svg
-                class="h-44 w-full min-w-[320px]"
-                viewBox="0 0 600 170"
-                role="img"
-                aria-label="Weekly workout sessions bar chart"
-              >
-                <line x1="24" y1="138" x2="588" y2="138" class="stroke-slate-200 dark:stroke-slate-700" stroke-width="1" />
-                <line x1="24" y1="78" x2="588" y2="78" class="stroke-slate-100 dark:stroke-slate-800" stroke-width="1" stroke-dasharray="4 4" />
-                <line x1="24" y1="18" x2="588" y2="18" class="stroke-slate-100 dark:stroke-slate-800" stroke-width="1" stroke-dasharray="4 4" />
-
-                <text x="16" y="142" text-anchor="end" class="fill-slate-400 dark:fill-slate-500 text-[10px]">0</text>
-                <text x="16" y="22" text-anchor="end" class="fill-slate-400 dark:fill-slate-500 text-[10px]">{{ maxWeeklySessions }}</text>
-
-                <g
-                  v-for="(bucket, idx) in weeklyBuckets"
-                  :key="bucket.key"
-                  class="cursor-pointer outline-none"
-                  tabindex="0"
-                  :aria-label="`${bucket.label}: ${bucket.sessions} sessions, ${formatVolumeCompact(bucket.volume)}`"
-                  @mouseenter="activeWeekIndex = idx"
-                  @mouseleave="activeWeekIndex = null"
-                  @focus="activeWeekIndex = idx"
-                  @blur="activeWeekIndex = null"
-                >
-                  <rect
-                    :x="24 + (idx * (564 / weeklyBuckets.length)) + 2"
-                    y="12"
-                    :width="Math.max(10, (564 / weeklyBuckets.length) - 4)"
-                    height="128"
-                    fill="transparent"
-                  />
-                  <rect
-                    :x="24 + (idx * (564 / weeklyBuckets.length)) + Math.max(4, (564 / weeklyBuckets.length) * 0.16)"
-                    :y="bucket.sessions > 0 ? 138 - Math.max(8, (bucket.sessions / maxWeeklySessions) * 116) : 135"
-                    :width="Math.max(8, (564 / weeklyBuckets.length) * 0.68)"
-                    :height="bucket.sessions > 0 ? Math.max(8, (bucket.sessions / maxWeeklySessions) * 116) : 3"
-                    rx="4"
-                    :class="bucket.sessions === 0
-                      ? 'fill-slate-200 dark:fill-slate-700'
-                      : activeWeekIndex === idx
-                        ? 'fill-violet-600 dark:fill-violet-400'
-                        : 'fill-violet-500/85 dark:fill-violet-500/80'"
-                    class="transition-colors"
-                  />
-                  <text
-                    v-if="weeklyBuckets.length <= 8 || idx % 2 === 0 || idx === weeklyBuckets.length - 1"
-                    :x="24 + (idx + 0.5) * (564 / weeklyBuckets.length)"
-                    y="157"
-                    text-anchor="middle"
-                    class="fill-slate-500 dark:fill-slate-400 text-[10px]"
-                  >
-                    {{ bucket.shortLabel }}
-                  </text>
-                </g>
-              </svg>
-            </div>
-          </div>
-
-          <!-- Most-trained exercises quick-pick chips -->
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 sm:p-5">
-            <h3 class="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">Most trained</h3>
-            <div v-if="topExercises.length === 0" class="text-sm text-slate-500 dark:text-slate-400">
-              No exercises logged yet.
-            </div>
-            <div v-else class="flex flex-wrap gap-2">
-              <button
-                v-for="exercise in topExercises"
-                :key="exercise.id"
-                class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition"
-                :class="selectedExerciseId === exercise.id
-                  ? 'border-violet-600 bg-violet-700 text-white'
-                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:border-violet-300 dark:hover:border-violet-600 hover:bg-violet-50 dark:hover:bg-violet-950/40'"
-                type="button"
-                @click="selectedExerciseId = exercise.id"
-              >
-                <span class="max-w-[160px] truncate">{{ exercise.name }}</span>
-                <span
-                  class="rounded-full px-1.5 py-0.5 text-[10px]"
-                  :class="selectedExerciseId === exercise.id
-                    ? 'bg-violet-600 text-violet-100'
-                    : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'"
-                >
-                  {{ exercise.sessionCount }}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Exercise progression section -->
-      <section aria-labelledby="progression-heading" class="space-y-4">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h2 id="progression-heading" class="text-lg font-bold tracking-tight text-slate-950 dark:text-slate-50">
-              Exercise progression
-            </h2>
-            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Compare max weight, session volume, estimated 1RM (Epley), and effort over time.
-            </p>
-          </div>
-
-          <div class="w-full sm:w-72">
-            <label for="exercise-select" class="sr-only">Select exercise</label>
-            <select
-              id="exercise-select"
-              v-model="selectedExerciseId"
-              class="h-10 w-full rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-sm font-medium text-slate-900 dark:text-slate-100 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+        <div class="flex flex-wrap items-center gap-2">
+          <div
+            class="inline-flex rounded-md border border-zinc-200 bg-zinc-100 p-0.5 dark:border-[#26262A] dark:bg-[#161618]"
+            role="group"
+            aria-label="Time range"
+          >
+            <button
+              v-for="range in timeRanges"
+              :key="range.value"
+              class="min-w-10 rounded-[4px] px-2.5 py-1 text-xs font-medium transition"
+              :class="selectedRange === range.value
+                ? 'bg-zinc-950 text-white dark:bg-[#FAFAFA] dark:text-[#0A0A0B]'
+                : 'text-zinc-600 hover:text-zinc-950 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'"
+              type="button"
+              :aria-pressed="selectedRange === range.value"
+              @click="selectedRange = range.value"
             >
-              <option v-for="exercise in exerciseSummaries" :key="exercise.id" :value="exercise.id">
-                {{ exercise.name }} ({{ exercise.sessionCount }} {{ exercise.sessionCount === 1 ? 'session' : 'sessions' }})
-              </option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Personal Records & summary cards -->
-        <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Best weight</p>
-            <p class="mt-1 text-xl font-bold tracking-tight text-slate-950 dark:text-slate-50">
-              {{ personalRecords.bestWeight !== null ? formatWeight(personalRecords.bestWeight) : '—' }}
-            </p>
-            <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              {{ personalRecords.bestWeightDate ? `All-time · ${formatShortDate(personalRecords.bestWeightDate)}` : 'No weight logged' }}
-            </p>
-          </div>
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Best est. 1RM</p>
-            <p class="mt-1 text-xl font-bold tracking-tight text-slate-950 dark:text-slate-50">
-              {{ personalRecords.bestEst1rm !== null ? formatWeight(personalRecords.bestEst1rm) : '—' }}
-            </p>
-            <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              {{ personalRecords.bestEst1rmDate ? `All-time · ${formatShortDate(personalRecords.bestEst1rmDate)}` : 'Needs weight + reps' }}
-            </p>
-          </div>
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Peak session vol.</p>
-            <p class="mt-1 text-xl font-bold tracking-tight text-slate-950 dark:text-slate-50">
-              {{ personalRecords.bestSessionVolume !== null ? formatVolumeCompact(personalRecords.bestSessionVolume) : '—' }}
-            </p>
-            <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              {{ personalRecords.bestSessionVolumeDate ? `All-time · ${formatShortDate(personalRecords.bestSessionVolumeDate)}` : 'Needs weight + reps' }}
-            </p>
-          </div>
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Sets / reps</p>
-            <p class="mt-1 text-xl font-bold tracking-tight text-slate-950 dark:text-slate-50">
-              {{ personalRecords.totalSets }} / {{ personalRecords.totalReps }}
-            </p>
-            <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              In selected range
-            </p>
-          </div>
-          <div class="col-span-2 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 lg:col-span-1">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Range change</p>
-            <template v-if="rangeDelta">
-              <p
-                class="mt-1 text-xl font-bold tracking-tight"
-                :class="rangeDelta.diff > 0
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : rangeDelta.diff < 0
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-slate-950 dark:text-slate-50'"
-              >
-                {{ rangeDelta.diff > 0 ? '+' : '' }}{{ formatNumber(rangeDelta.diff, selectedMetric === 'avgEffort' ? 1 : rangeDelta.diff % 1 === 0 ? 0 : 1) }}
-                <span class="text-xs font-semibold">
-                  {{ selectedMetric === 'avgEffort' ? 'pts' : 'kg' }}
-                </span>
-              </p>
-              <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                <span v-if="rangeDelta.pct !== null">
-                  {{ rangeDelta.pct > 0 ? '+' : '' }}{{ formatNumber(rangeDelta.pct, 1) }}% vs first session
-                </span>
-                <span v-else>vs first session in range</span>
-              </p>
-            </template>
-            <template v-else>
-              <p class="mt-1 text-xl font-bold tracking-tight text-slate-400 dark:text-slate-500">—</p>
-              <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Need 2+ sessions</p>
-            </template>
-          </div>
-        </div>
-
-        <!-- Interactive SVG progression chart card -->
-        <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 sm:p-6">
-          <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h3 class="text-base font-bold text-slate-950 dark:text-slate-50">
-              {{ selectedExercise?.name ?? 'Exercise' }} — {{ metricOptions.find(m => m.value === selectedMetric)?.label }}
-            </h3>
-            <div
-              class="inline-flex flex-wrap rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-1"
-              role="group"
-              aria-label="Chart metric"
-            >
-              <button
-                v-for="option in metricOptions"
-                :key="option.value"
-                class="rounded-lg px-2.5 py-1.5 text-xs font-semibold transition"
-                :class="selectedMetric === option.value
-                  ? 'bg-violet-700 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-700/60 hover:text-slate-950 dark:hover:text-slate-50'"
-                type="button"
-                :aria-pressed="selectedMetric === option.value"
-                @click="selectedMetric = option.value"
-              >
-                {{ option.label }}
-              </button>
-            </div>
+              {{ range.label }}
+            </button>
           </div>
 
           <div
-            v-if="chartPoints.length === 0"
-            class="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 py-12 text-center text-sm text-slate-500 dark:text-slate-400"
+            class="inline-flex rounded-md border border-zinc-200 bg-zinc-100 p-0.5 dark:border-[#26262A] dark:bg-[#161618]"
+            role="group"
+            aria-label="Metric"
           >
-            No {{ metricOptions.find(m => m.value === selectedMetric)?.shortLabel.toLowerCase() }} data recorded for this exercise in the selected time range.
-          </div>
-
-          <div v-else class="relative w-full">
-            <svg
-              class="h-64 w-full select-none sm:h-72"
-              :viewBox="`0 0 ${chartWidth} ${chartHeight}`"
-              role="img"
-              :aria-label="`${selectedExercise?.name} ${metricOptions.find(m => m.value === selectedMetric)?.label} progression chart`"
+            <button
+              v-for="option in metricOptions"
+              :key="option.value"
+              class="rounded-[4px] px-2.5 py-1 text-xs font-medium transition"
+              :class="selectedMetric === option.value
+                ? 'bg-zinc-950 text-white dark:bg-[#FAFAFA] dark:text-[#0A0A0B]'
+                : 'text-zinc-600 hover:text-zinc-950 dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'"
+              type="button"
+              :aria-pressed="selectedMetric === option.value"
+              @click="selectedMetric = option.value"
             >
-              <defs>
-                <linearGradient id="progressionAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.28" />
-                  <stop offset="100%" stop-color="#7c3aed" stop-opacity="0.02" />
-                </linearGradient>
-              </defs>
+              {{ option.label }}
+            </button>
+          </div>
+        </div>
+      </div>
 
-              <!-- Horizontal gridlines & Y labels -->
-              <g v-for="tick in yTicks" :key="tick.value">
-                <line
-                  :x1="chartPad.left"
-                  :y1="tick.y"
-                  :x2="chartWidth - chartPad.right"
-                  :y2="tick.y"
-                  class="stroke-slate-200 dark:stroke-slate-700/80"
-                  stroke-width="1"
-                  stroke-dasharray="4 4"
-                />
-                <text
-                  :x="chartPad.left - 10"
-                  :y="tick.y + 4"
-                  text-anchor="end"
-                  class="fill-slate-500 dark:fill-slate-400 text-[11px]"
-                >
-                  {{ tick.label }}
-                </text>
-              </g>
+      <!-- Compact inline stat strip -->
+      <div class="grid grid-cols-2 divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-[#26262A] dark:border-[#26262A] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        <div class="py-3 pr-4 sm:px-5 sm:first:pl-0">
+          <p class="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-[#A1A1AA]">Best weight</p>
+          <p class="mt-0.5 text-lg font-semibold tabular-nums text-zinc-950 dark:text-[#FAFAFA]">
+            {{ summaryStats.bestWeight !== null ? formatWeight(summaryStats.bestWeight) : '—' }}
+          </p>
+        </div>
+        <div class="py-3 pl-4 sm:px-5">
+          <p class="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-[#A1A1AA]">Peak volume</p>
+          <p class="mt-0.5 text-lg font-semibold tabular-nums text-zinc-950 dark:text-[#FAFAFA]">
+            {{ summaryStats.peakVolume !== null ? formatVolumeCompact(summaryStats.peakVolume) : '—' }}
+          </p>
+        </div>
+        <div class="py-3 pr-4 sm:px-5">
+          <p class="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-[#A1A1AA]">Sets logged</p>
+          <p class="mt-0.5 text-lg font-semibold tabular-nums text-zinc-950 dark:text-[#FAFAFA]">
+            {{ summaryStats.totalSets }}
+          </p>
+        </div>
+        <div class="py-3 pl-4 sm:px-5 sm:last:pr-0">
+          <p class="text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-[#A1A1AA]">Change</p>
+          <p
+            v-if="rangeDelta"
+            class="mt-0.5 text-lg font-semibold tabular-nums"
+            :class="rangeDelta.diff > 0
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : rangeDelta.diff < 0
+                ? 'text-rose-600 dark:text-rose-400'
+                : 'text-zinc-950 dark:text-[#FAFAFA]'"
+          >
+            {{ rangeDelta.diff > 0 ? '+' : '' }}{{ formatNumber(rangeDelta.diff, selectedMetric === 'avgEffort' ? 1 : rangeDelta.diff % 1 === 0 ? 0 : 1) }}
+            <span class="text-xs font-medium">{{ selectedMetric === 'avgEffort' ? 'pts' : 'kg' }}</span>
+          </p>
+          <p v-else class="mt-0.5 text-lg font-semibold tabular-nums text-zinc-400 dark:text-zinc-600">—</p>
+        </div>
+      </div>
 
-              <!-- X axis labels -->
+      <!-- Progression chart -->
+      <section class="rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#26262A] dark:bg-[#121214] sm:p-5" aria-label="Progression chart">
+        <div
+          v-if="chartPoints.length === 0"
+          class="py-12 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]"
+        >
+          No {{ metricOptions.find(m => m.value === selectedMetric)?.shortLabel }} data recorded in this range.
+        </div>
+
+        <div v-else class="relative w-full">
+          <svg
+            class="h-64 w-full select-none text-zinc-950 dark:text-[#FAFAFA] sm:h-72"
+            :viewBox="`0 0 ${chartWidth} ${chartHeight}`"
+            role="img"
+            :aria-label="`${selectedExercise?.name} ${metricOptions.find(m => m.value === selectedMetric)?.label} progression chart`"
+          >
+            <defs>
+              <linearGradient id="progressionAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="currentColor" stop-opacity="0.12" />
+                <stop offset="100%" stop-color="currentColor" stop-opacity="0.0" />
+              </linearGradient>
+            </defs>
+
+            <g v-for="tick in yTicks" :key="tick.value">
+              <line
+                :x1="chartPad.left"
+                :y1="tick.y"
+                :x2="chartWidth - chartPad.right"
+                :y2="tick.y"
+                class="stroke-zinc-200 dark:stroke-[#26262A]"
+                stroke-width="1"
+                stroke-dasharray="4 4"
+              />
               <text
-                v-for="(tick, idx) in xTicks"
-                :key="`${tick.label}-${idx}`"
-                :x="tick.x"
-                :y="chartHeight - 12"
-                text-anchor="middle"
-                class="fill-slate-500 dark:fill-slate-400 text-[11px]"
+                :x="chartPad.left - 10"
+                :y="tick.y + 4"
+                text-anchor="end"
+                class="fill-zinc-500 text-[11px] tabular-nums dark:fill-[#A1A1AA]"
               >
                 {{ tick.label }}
               </text>
+            </g>
 
-              <!-- Area fill -->
-              <path
-                v-if="areaPath"
-                :d="areaPath"
-                fill="url(#progressionAreaGrad)"
-              />
-
-              <!-- Progression line -->
-              <path
-                v-if="linePath"
-                :d="linePath"
-                fill="none"
-                class="stroke-violet-600 dark:stroke-violet-400"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-
-              <!-- Active crosshair -->
-              <line
-                v-if="activeChartPoint"
-                :x1="activeChartPoint.x"
-                :y1="chartPad.top"
-                :x2="activeChartPoint.x"
-                :y2="chartPad.top + plotHeight"
-                class="stroke-violet-400/60 dark:stroke-violet-500/60"
-                stroke-width="1"
-                stroke-dasharray="3 3"
-              />
-
-              <!-- Data points with large accessible hit target -->
-              <g
-                v-for="pt in chartPoints"
-                :key="pt.sessionId"
-                class="cursor-pointer outline-none"
-                tabindex="0"
-                :aria-label="`${formatFullDate(pt.date)}: ${formatMetricValue(pt.value, selectedMetric)}, ${pt.workoutName}`"
-                @mouseenter="activePointIndex = pt.index"
-                @mouseleave="activePointIndex = null"
-                @focus="activePointIndex = pt.index"
-                @blur="activePointIndex = null"
-              >
-                <circle :cx="pt.x" :cy="pt.y" r="14" fill="transparent" />
-                <circle
-                  v-if="activePointIndex === pt.index"
-                  :cx="pt.x"
-                  :cy="pt.y"
-                  r="8"
-                  class="fill-violet-500/20 dark:fill-violet-400/25"
-                />
-                <circle
-                  :cx="pt.x"
-                  :cy="pt.y"
-                  :r="activePointIndex === pt.index ? 5.5 : 4"
-                  class="fill-white dark:fill-slate-900 stroke-violet-600 dark:stroke-violet-400 transition-all"
-                  stroke-width="2.2"
-                />
-              </g>
-            </svg>
-
-            <!-- Floating HTML tooltip -->
-            <div
-              v-if="activeChartPoint"
-              class="pointer-events-none absolute z-20 w-60 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 shadow-lg"
-              :style="activeTooltipStyle"
-              role="tooltip"
+            <text
+              v-for="(tick, idx) in xTicks"
+              :key="`${tick.label}-${idx}`"
+              :x="tick.x"
+              :y="chartHeight - 12"
+              text-anchor="middle"
+              class="fill-zinc-500 text-[11px] tabular-nums dark:fill-[#A1A1AA]"
             >
-              <div class="flex items-start justify-between gap-2">
-                <p class="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                  {{ formatFullDate(activeChartPoint.date) }}
-                </p>
-                <span class="text-xs font-bold text-violet-700 dark:text-violet-300">
-                  {{ formatMetricValue(activeChartPoint.value, selectedMetric) }}
-                </span>
-              </div>
-              <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                <p class="truncate text-xs font-medium text-slate-600 dark:text-slate-300">
-                  {{ activeChartPoint.workoutName }}
-                </p>
-                <span
-                  v-if="activeChartPoint.isDeletedWorkout"
-                  class="rounded-full border border-slate-200 dark:border-slate-600 bg-slate-100 dark:bg-slate-700/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-300"
-                >
-                  Deleted workout
-                </span>
-              </div>
-              <p class="mt-1.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-                {{ activeChartPoint.totalSets }} {{ activeChartPoint.totalSets === 1 ? 'set' : 'sets' }} · {{ activeChartPoint.breakdown }}
-              </p>
-            </div>
-          </div>
+              {{ tick.label }}
+            </text>
 
-          <p
-            v-if="chartPoints.length === 1"
-            class="mt-3 text-center text-xs text-slate-500 dark:text-slate-400"
+            <path
+              v-if="areaPath"
+              :d="areaPath"
+              fill="url(#progressionAreaGrad)"
+            />
+
+            <path
+              v-if="linePath"
+              :d="linePath"
+              fill="none"
+              class="stroke-zinc-950 dark:stroke-[#FAFAFA]"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+
+            <line
+              v-if="activeChartPoint"
+              :x1="activeChartPoint.x"
+              :y1="chartPad.top"
+              :x2="activeChartPoint.x"
+              :y2="chartPad.top + plotHeight"
+              class="stroke-zinc-400 dark:stroke-zinc-600"
+              stroke-width="1"
+              stroke-dasharray="3 3"
+            />
+
+            <g
+              v-for="pt in chartPoints"
+              :key="pt.sessionId"
+              class="cursor-pointer outline-none"
+              tabindex="0"
+              :aria-label="`${formatFullDate(pt.date)}: ${formatMetricValue(pt.value, selectedMetric)}, ${pt.workoutName}`"
+              @mouseenter="activePointIndex = pt.index"
+              @mouseleave="activePointIndex = null"
+              @focus="activePointIndex = pt.index"
+              @blur="activePointIndex = null"
+            >
+              <circle :cx="pt.x" :cy="pt.y" r="14" fill="transparent" />
+              <circle
+                v-if="activePointIndex === pt.index"
+                :cx="pt.x"
+                :cy="pt.y"
+                r="8"
+                class="fill-zinc-950/10 dark:fill-[#FAFAFA]/15"
+              />
+              <circle
+                :cx="pt.x"
+                :cy="pt.y"
+                :r="activePointIndex === pt.index ? 5 : 3.5"
+                class="fill-white stroke-zinc-950 transition-all dark:fill-[#121214] dark:stroke-[#FAFAFA]"
+                stroke-width="2"
+              />
+            </g>
+          </svg>
+
+          <!-- Floating tooltip -->
+          <div
+            v-if="activeChartPoint"
+            class="pointer-events-none absolute z-20 w-60 rounded-md border border-zinc-200 bg-white p-3 shadow-xl dark:border-[#26262A] dark:bg-[#161618]"
+            :style="activeTooltipStyle"
+            role="tooltip"
           >
-            Only one session logged in this range. Log another session to see the trend line.
-          </p>
-        </div>
-      </section>
-
-      <!-- Detailed set-level history table -->
-      <section aria-labelledby="history-heading" class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
-        <div class="flex flex-col gap-3 border-b border-slate-200 dark:border-slate-700 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-          <div>
-            <h2 id="history-heading" class="text-base font-bold text-slate-950 dark:text-slate-50">
-              Set history
-            </h2>
-            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              {{ filteredHistoryRows.length }} {{ filteredHistoryRows.length === 1 ? 'set' : 'sets' }} for {{ selectedExercise?.name ?? 'exercise' }}
+            <div class="flex items-start justify-between gap-2">
+              <p class="text-xs font-medium tabular-nums text-zinc-950 dark:text-[#FAFAFA]">
+                {{ formatFullDate(activeChartPoint.date) }}
+              </p>
+              <span class="text-xs font-semibold tabular-nums text-zinc-950 dark:text-[#FAFAFA]">
+                {{ formatMetricValue(activeChartPoint.value, selectedMetric) }}
+              </span>
+            </div>
+            <div class="mt-1 flex flex-wrap items-center gap-1.5">
+              <p class="truncate text-xs font-medium text-zinc-600 dark:text-[#A1A1AA]">
+                {{ activeChartPoint.workoutName }}
+              </p>
+              <span
+                v-if="activeChartPoint.isDeletedWorkout"
+                class="rounded border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-[#26262A] dark:bg-[#18181B] dark:text-[#A1A1AA]"
+              >
+                Deleted workout
+              </span>
+            </div>
+            <p class="mt-1.5 text-[11px] leading-snug tabular-nums text-zinc-600 dark:text-[#A1A1AA]">
+              {{ activeChartPoint.totalSets }} {{ activeChartPoint.totalSets === 1 ? 'set' : 'sets' }} · {{ activeChartPoint.breakdown }}
             </p>
           </div>
-          <div class="relative w-full sm:w-64">
+        </div>
+
+        <p
+          v-if="chartPoints.length === 1"
+          class="mt-3 text-center text-xs text-zinc-600 dark:text-[#A1A1AA]"
+        >
+          Only one session logged in this range. Log another session to see the trend line.
+        </p>
+      </section>
+
+      <!-- Set history table directly on canvas -->
+      <section aria-labelledby="history-heading" class="pt-2">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="history-heading" class="text-sm font-semibold text-zinc-950 dark:text-[#FAFAFA]">
+            Set history
+            <span class="ml-1 font-normal tabular-nums text-zinc-500 dark:text-[#A1A1AA]">({{ filteredHistoryRows.length }})</span>
+          </h2>
+          <div class="w-full sm:w-52">
             <label for="history-search" class="sr-only">Filter by workout name or date</label>
             <input
               id="history-search"
               v-model="historySearch"
               type="search"
-              placeholder="Filter workout or date…"
-              class="h-9 w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 text-xs font-medium text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+              placeholder="Filter…"
+              class="h-8 w-full rounded-md border border-zinc-200 bg-white px-2.5 text-xs text-zinc-950 placeholder:text-zinc-400 focus:border-zinc-950 focus:outline-none dark:border-[#26262A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:placeholder:text-zinc-500 dark:focus:border-[#FAFAFA]"
             >
           </div>
         </div>
 
-        <div class="overflow-x-auto">
-          <table class="w-full min-w-[600px] text-left text-sm">
+        <div class="overflow-x-auto border-t border-zinc-200 dark:border-[#26262A]">
+          <table class="w-full min-w-[560px] text-left text-sm">
             <thead>
-              <tr class="border-b border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                <th class="px-4 py-3 sm:px-5">
-                  <button class="inline-flex items-center gap-1 hover:text-slate-950 dark:hover:text-slate-50" type="button" @click="toggleSort('date')">
+              <tr class="border-b border-zinc-200 text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:border-[#26262A] dark:text-[#A1A1AA]">
+                <th class="py-2.5 pr-4">
+                  <button class="inline-flex items-center gap-1 uppercase hover:text-zinc-950 dark:hover:text-[#FAFAFA]" type="button" @click="toggleSort('date')">
                     <span>Date</span>
-                    <span v-if="sortColumn === 'date'" class="text-violet-600 dark:text-violet-400">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
+                    <span v-if="sortColumn === 'date'" class="text-zinc-950 dark:text-[#FAFAFA]">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
                   </button>
                 </th>
-                <th class="px-4 py-3">
-                  <button class="inline-flex items-center gap-1 hover:text-slate-950 dark:hover:text-slate-50" type="button" @click="toggleSort('workout')">
+                <th class="px-3 py-2.5">
+                  <button class="inline-flex items-center gap-1 uppercase hover:text-zinc-950 dark:hover:text-[#FAFAFA]" type="button" @click="toggleSort('workout')">
                     <span>Workout</span>
-                    <span v-if="sortColumn === 'workout'" class="text-violet-600 dark:text-violet-400">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
+                    <span v-if="sortColumn === 'workout'" class="text-zinc-950 dark:text-[#FAFAFA]">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
                   </button>
                 </th>
-                <th class="px-4 py-3 text-right">
-                  <button class="inline-flex items-center gap-1 hover:text-slate-950 dark:hover:text-slate-50" type="button" @click="toggleSort('weight')">
+                <th class="px-3 py-2.5 text-right">
+                  <button class="inline-flex items-center gap-1 uppercase hover:text-zinc-950 dark:hover:text-[#FAFAFA]" type="button" @click="toggleSort('weight')">
                     <span>Weight</span>
-                    <span v-if="sortColumn === 'weight'" class="text-violet-600 dark:text-violet-400">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
+                    <span v-if="sortColumn === 'weight'" class="text-zinc-950 dark:text-[#FAFAFA]">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
                   </button>
                 </th>
-                <th class="px-4 py-3 text-right">
-                  <button class="inline-flex items-center gap-1 hover:text-slate-950 dark:hover:text-slate-50" type="button" @click="toggleSort('reps')">
+                <th class="px-3 py-2.5 text-right">
+                  <button class="inline-flex items-center gap-1 uppercase hover:text-zinc-950 dark:hover:text-[#FAFAFA]" type="button" @click="toggleSort('reps')">
                     <span>Reps</span>
-                    <span v-if="sortColumn === 'reps'" class="text-violet-600 dark:text-violet-400">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
+                    <span v-if="sortColumn === 'reps'" class="text-zinc-950 dark:text-[#FAFAFA]">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
                   </button>
                 </th>
-                <th class="px-4 py-3 text-right">
-                  <button class="inline-flex items-center gap-1 hover:text-slate-950 dark:hover:text-slate-50" type="button" @click="toggleSort('volume')">
+                <th class="px-3 py-2.5 text-right">
+                  <button class="inline-flex items-center gap-1 uppercase hover:text-zinc-950 dark:hover:text-[#FAFAFA]" type="button" @click="toggleSort('volume')">
                     <span>Volume</span>
-                    <span v-if="sortColumn === 'volume'" class="text-violet-600 dark:text-violet-400">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
+                    <span v-if="sortColumn === 'volume'" class="text-zinc-950 dark:text-[#FAFAFA]">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
                   </button>
                 </th>
-                <th class="px-4 py-3 pr-4 text-right sm:pr-5">
-                  <button class="inline-flex items-center gap-1 hover:text-slate-950 dark:hover:text-slate-50" type="button" @click="toggleSort('effort')">
+                <th class="py-2.5 pl-3 text-right">
+                  <button class="inline-flex items-center gap-1 uppercase hover:text-zinc-950 dark:hover:text-[#FAFAFA]" type="button" @click="toggleSort('effort')">
                     <span>Effort</span>
-                    <span v-if="sortColumn === 'effort'" class="text-violet-600 dark:text-violet-400">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
+                    <span v-if="sortColumn === 'effort'" class="text-zinc-950 dark:text-[#FAFAFA]">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
                   </button>
+                </th>
+                <th class="w-10 py-2.5 pl-2 text-right">
+                  <span class="sr-only">Delete</span>
                 </th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody class="divide-y divide-zinc-200 dark:divide-[#26262A]">
               <tr v-if="filteredHistoryRows.length === 0">
-                <td colspan="6" class="px-5 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                <td colspan="7" class="py-8 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]">
                   No matching sets found.
                 </td>
               </tr>
               <tr
-                v-for="row in filteredHistoryRows"
+                v-for="row in paginatedHistoryRows"
                 :key="row.key"
-                class="transition hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                class="transition hover:bg-zinc-50 dark:hover:bg-[#121214]"
               >
-                <td class="whitespace-nowrap px-4 py-3 text-xs font-medium text-slate-700 dark:text-slate-300 sm:px-5">
+                <td class="whitespace-nowrap py-2.5 pr-4 text-xs font-medium tabular-nums text-zinc-700 dark:text-[#E4E4E7]">
                   {{ formatFullDate(row.date) }}
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2.5">
                   <div class="flex flex-wrap items-center gap-2">
-                    <span class="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    <span class="text-xs font-medium text-zinc-950 dark:text-[#FAFAFA]">
                       {{ row.workoutName }}
                     </span>
                     <span
                       v-if="row.isDeletedWorkout"
-                      class="rounded-full border border-slate-200 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400"
+                      class="rounded border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:border-[#26262A] dark:bg-[#18181B] dark:text-[#A1A1AA]"
                     >
                       Deleted workout
                     </span>
                   </div>
                 </td>
-                <td class="whitespace-nowrap px-4 py-3 text-right text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100">
+                <td class="whitespace-nowrap px-3 py-2.5 text-right text-xs font-medium tabular-nums text-zinc-950 dark:text-[#FAFAFA]">
                   {{ formatWeight(row.weight) }}
                 </td>
-                <td class="whitespace-nowrap px-4 py-3 text-right text-xs tabular-nums text-slate-700 dark:text-slate-300">
+                <td class="whitespace-nowrap px-3 py-2.5 text-right text-xs tabular-nums text-zinc-700 dark:text-[#E4E4E7]">
                   {{ row.reps !== null ? row.reps : '—' }}
                 </td>
-                <td class="whitespace-nowrap px-4 py-3 text-right text-xs font-medium tabular-nums text-slate-900 dark:text-slate-100">
+                <td class="whitespace-nowrap px-3 py-2.5 text-right text-xs font-medium tabular-nums text-zinc-950 dark:text-[#FAFAFA]">
                   {{ row.volume !== null ? `${formatNumber(row.volume, 0)} kg` : '—' }}
                 </td>
-                <td class="whitespace-nowrap px-4 py-3 pr-4 text-right text-xs tabular-nums text-slate-700 dark:text-slate-300 sm:pr-5">
+                <td class="whitespace-nowrap py-2.5 pl-3 text-right text-xs tabular-nums text-zinc-700 dark:text-[#E4E4E7]">
                   <span v-if="row.effort !== null">{{ row.effort }}/5</span>
                   <span v-else>—</span>
+                </td>
+                <td class="whitespace-nowrap py-2.5 pl-2 text-right">
+                  <button
+                    v-if="row.logId"
+                    type="button"
+                    class="inline-flex size-7 items-center justify-center rounded-md text-zinc-400 transition hover:bg-rose-50 hover:text-rose-700 dark:text-[#71717A] dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
+                    :aria-label="`Delete set from ${formatFullDate(row.date)}`"
+                    title="Delete set log"
+                    @click="askDeleteRow(row)"
+                  >
+                    <svg class="size-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10" />
+                    </svg>
+                  </button>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
+
+        <div
+          v-if="historyTotalPages > 1"
+          class="mt-3 flex items-center justify-between border-t border-zinc-200 pt-3 text-xs text-zinc-600 dark:border-[#26262A] dark:text-[#A1A1AA]"
+        >
+          <span class="tabular-nums">Page {{ historyPage }} of {{ historyTotalPages }}</span>
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              class="min-h-8 rounded-md border border-zinc-200 bg-white px-2.5 font-medium text-zinc-900 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#26262A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:bg-[#18181B]"
+              :disabled="historyPage <= 1"
+              @click="historyPage -= 1"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              class="min-h-8 rounded-md border border-zinc-200 bg-white px-2.5 font-medium text-zinc-900 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#26262A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:bg-[#18181B]"
+              :disabled="historyPage >= historyTotalPages"
+              @click="historyPage += 1"
+            >
+              Next
+            </button>
+          </div>
+        </div>
       </section>
+
+      <Teleport to="body">
+        <div
+          v-if="deleteTargetRow"
+          class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-set-title"
+          @click.self="deleteTargetRow = null"
+        >
+          <section class="w-full max-w-md rounded-lg border border-zinc-200 bg-white p-5 shadow-xl dark:border-[#26262A] dark:bg-[#121214]">
+            <h3 id="delete-set-title" class="text-base font-semibold text-zinc-950 dark:text-[#FAFAFA]">Delete set log?</h3>
+            <p class="mt-1.5 text-sm text-zinc-600 dark:text-[#A1A1AA]">
+              Remove
+              <strong class="font-medium text-zinc-950 dark:text-[#FAFAFA]">{{ deleteTargetRow.exerciseName }}</strong>
+              <span class="tabular-nums">
+                ({{ formatWeight(deleteTargetRow.weight) }} × {{ deleteTargetRow.reps ?? '—' }})
+              </span>
+              from <span class="tabular-nums">{{ formatFullDate(deleteTargetRow.date) }}</span>?
+            </p>
+            <p v-if="deleteError" class="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300" role="alert">
+              {{ deleteError }}
+            </p>
+            <div class="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                class="h-9 rounded-md border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-900 transition hover:bg-zinc-100 disabled:opacity-50 dark:border-[#26262A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:bg-[#18181B]"
+                :disabled="isDeletingRow"
+                @click="deleteTargetRow = null"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="h-9 rounded-md bg-rose-700 px-3.5 text-sm font-medium text-white transition hover:bg-rose-800 disabled:opacity-50"
+                :disabled="isDeletingRow"
+                @click="confirmDeleteRow"
+              >
+                {{ isDeletingRow ? 'Deleting…' : 'Delete' }}
+              </button>
+            </div>
+          </section>
+        </div>
+      </Teleport>
     </div>
   </main>
 </template>

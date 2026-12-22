@@ -7,7 +7,7 @@ export default defineNuxtConfig({
   app: {
     head: {
       meta: [
-        { name: 'theme-color', content: '#6d28d9' }
+        { name: 'theme-color', content: '#0A0A0B' }
       ],
       link: [
         { rel: 'manifest', href: '/manifest.webmanifest' },

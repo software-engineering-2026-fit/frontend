@@ -1,4 +1,4 @@
-const CACHE_NAME = 'log-shell-v2'
+const CACHE_NAME = 'log-shell-v3'
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',

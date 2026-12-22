@@ -9,6 +9,7 @@ export interface Workout {
   public: boolean
   created_by_id?: string | null
   imported_from_id?: string | null
+  is_imported?: boolean
   is_owner?: boolean
   is_member?: boolean
   creator_name?: string | null
@@ -22,6 +23,7 @@ export interface Workout {
 }
 
 export interface WorkoutLogExercise {
+  id?: string
   exerciseId: string
   exerciseName: string
   weight: number | null
@@ -65,6 +67,7 @@ function toWorkoutLog(
     name: session.workout_name,
     date: dateForInput(session.date),
     exercises: session.logs.map(log => ({
+      id: log.id,
       exerciseId: log.exercise_id,
       exerciseName: log.exercise_name,
       weight: log.weight,
@@ -187,6 +190,20 @@ export function useWorkouts() {
     writeCache(activeSessionsCacheKey, activeSessions.value)
   }
 
+  async function deleteWorkoutSessionLog(sessionId: string, logId: string) {
+    await api.deleteWorkoutSessionLog(sessionId, logId)
+    workoutLogs.value = workoutLogs.value
+      .map(log => log.id === sessionId
+        ? { ...log, exercises: log.exercises.filter(entry => entry.id !== logId) }
+        : log)
+    activeSessions.value = activeSessions.value
+      .map(log => log.id === sessionId
+        ? { ...log, exercises: log.exercises.filter(entry => entry.id !== logId) }
+        : log)
+    writeCache(workoutLogsCacheKey, workoutLogs.value)
+    writeCache(activeSessionsCacheKey, activeSessions.value)
+  }
+
   function lastLogFor(workoutId: string): WorkoutLog | undefined {
     return workoutLogs.value
       .filter(log => log.workoutId === workoutId)
@@ -268,6 +285,7 @@ export function useWorkouts() {
     loadWorkouts,
     loadWorkoutLogs,
     deleteWorkoutSession,
+    deleteWorkoutSessionLog,
     lastLogFor,
     formatDate,
     logWorkout

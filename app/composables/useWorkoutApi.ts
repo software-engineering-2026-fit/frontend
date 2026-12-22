@@ -148,6 +148,7 @@ function normalizeWorkout(value: unknown): Workout | null {
     public: value.public === true || value.is_published === true,
     created_by_id: typeof value.created_by_id === 'string' ? value.created_by_id : null,
     imported_from_id: typeof value.imported_from_id === 'string' ? value.imported_from_id : null,
+    is_imported: value.is_imported === true || typeof value.imported_from_id === 'string',
     is_owner: typeof value.is_owner === 'boolean' ? value.is_owner : undefined,
     is_member: typeof value.is_member === 'boolean' ? value.is_member : undefined,
     creator_name: typeof value.creator_name === 'string' ? value.creator_name : null,
@@ -1030,14 +1031,6 @@ export function useWorkoutApi() {
     return workouts
   }
 
-  async function followUser(userId: string): Promise<void> {
-    await request(`/social/follow/${encodeURIComponent(userId)}`, { method: 'POST' })
-  }
-
-  async function unfollowUser(userId: string): Promise<void> {
-    await request(`/social/follow/${encodeURIComponent(userId)}`, { method: 'DELETE' })
-  }
-
   async function rateWorkout(workoutId: string, rating: number): Promise<void> {
     await request(`/social/workouts/${encodeURIComponent(workoutId)}/rate`, {
       method: 'POST',
@@ -1150,8 +1143,6 @@ export function useWorkoutApi() {
     deleteAdminExercise,
     banUser,
     getPublishedWorkouts,
-    followUser,
-    unfollowUser,
     rateWorkout,
     getUsers,
     getUserProfile

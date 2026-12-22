@@ -60,10 +60,10 @@ function ratingStars(rating: number): string {
 </script>
 
 <template>
-  <main class="mx-auto w-full max-w-5xl px-4 pb-16 pt-10 sm:px-6 lg:px-8">
+  <main class="mx-auto w-full max-w-5xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
     <div
       v-if="isLoading"
-      class="rounded-3xl border border-violet-100 dark:border-violet-900/60 bg-white dark:bg-slate-900 px-5 py-16 text-center text-sm text-slate-500 dark:text-slate-400"
+      class="rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] px-5 py-16 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]"
       aria-live="polite"
     >
       Loading profile…
@@ -71,13 +71,13 @@ function ratingStars(rating: number): string {
 
     <section
       v-else-if="errorMessage"
-      class="rounded-3xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-900 p-6 shadow-sm sm:p-9"
+      class="rounded-lg border border-rose-200 dark:border-rose-900/50 bg-white dark:bg-[#121214] p-6 sm:p-8"
       role="alert"
     >
-      <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">Could not load this profile</h1>
+      <h1 class="text-lg font-semibold text-zinc-950 dark:text-[#FAFAFA]">Could not load this profile</h1>
       <p class="mt-2 text-sm text-rose-800 dark:text-rose-300">{{ errorMessage }}</p>
       <NuxtLink
-        class="mt-5 inline-flex min-h-10 items-center rounded-xl bg-violet-700 px-4 text-sm font-semibold text-white hover:bg-violet-800"
+        class="mt-5 inline-flex min-h-9 items-center rounded-md bg-zinc-950 px-3.5 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 dark:bg-[#FAFAFA] dark:text-[#0A0A0B] dark:hover:bg-[#E4E4E7]"
         to="/workouts"
       >
         Back to workout plans
@@ -85,28 +85,28 @@ function ratingStars(rating: number): string {
     </section>
 
     <template v-else-if="profile">
-      <header class="flex flex-col gap-4 rounded-3xl border border-violet-100 dark:border-violet-900/60 bg-gradient-to-br from-white dark:from-slate-900 via-violet-50 dark:via-violet-950/50 to-fuchsia-50 dark:to-fuchsia-950/40 p-6 shadow-sm sm:flex-row sm:items-center sm:p-9">
-        <span class="grid size-16 shrink-0 place-items-center rounded-2xl bg-violet-700 text-2xl font-bold uppercase text-white" aria-hidden="true">
+      <header class="flex flex-col gap-4 rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] p-5 sm:flex-row sm:items-center sm:p-6">
+        <span class="grid size-14 shrink-0 place-items-center rounded-md bg-zinc-950 dark:bg-[#FAFAFA] text-xl font-bold uppercase text-white dark:text-[#0A0A0B]" aria-hidden="true">
           {{ profile.name.trim().charAt(0) || '?' }}
         </span>
         <div class="min-w-0">
-          <p class="text-xs font-semibold uppercase tracking-wider text-violet-800 dark:text-violet-300">
+          <p class="text-xs font-semibold uppercase tracking-widest text-zinc-500 dark:text-[#A1A1AA]">
             {{ isOwnProfile ? 'Your profile' : 'Profile' }}
           </p>
-          <h1 class="mt-1 truncate text-3xl font-bold tracking-tight text-slate-950 dark:text-slate-50 sm:text-4xl">
+          <h1 class="mt-0.5 truncate text-2xl font-bold tracking-tight text-zinc-950 dark:text-[#FAFAFA] sm:text-3xl">
             {{ profile.name }}
           </h1>
         </div>
       </header>
 
-      <div class="mt-7 border-b border-slate-200 dark:border-slate-700">
+      <div class="mt-6 border-b border-zinc-200 dark:border-[#26262A]">
         <nav class="-mb-px flex gap-6" role="tablist" aria-label="Profile sections">
           <button
             id="profile-workouts-tab"
-            class="inline-flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold transition"
+            class="inline-flex items-center gap-2 border-b-2 px-1 pb-2.5 text-sm font-semibold transition-colors"
             :class="activeTab === 'workouts'
-              ? 'border-violet-700 text-slate-950 dark:text-slate-50'
-              : 'border-transparent text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-800 dark:hover:text-slate-200'"
+              ? 'border-zinc-950 dark:border-[#FAFAFA] text-zinc-950 dark:text-[#FAFAFA]'
+              : 'border-transparent text-zinc-500 dark:text-[#A1A1AA] hover:border-zinc-300 dark:hover:border-[#3F3F46] hover:text-zinc-900 dark:hover:text-[#FAFAFA]'"
             type="button"
             role="tab"
             :aria-selected="activeTab === 'workouts'"
@@ -114,16 +114,16 @@ function ratingStars(rating: number): string {
             @click="activeTab = 'workouts'"
           >
             Published workouts
-            <span class="rounded-full bg-violet-100 dark:bg-violet-900/50 px-2 py-0.5 text-xs font-bold text-violet-800 dark:text-violet-300">
+            <span class="rounded-md border border-zinc-200 dark:border-[#26262A] bg-zinc-100 dark:bg-[#161618] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-700 dark:text-[#A1A1AA]">
               {{ profile.published_workouts.length }}
             </span>
           </button>
           <button
             id="profile-ratings-tab"
-            class="inline-flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold transition"
+            class="inline-flex items-center gap-2 border-b-2 px-1 pb-2.5 text-sm font-semibold transition-colors"
             :class="activeTab === 'ratings'
-              ? 'border-violet-700 text-slate-950 dark:text-slate-50'
-              : 'border-transparent text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-800 dark:hover:text-slate-200'"
+              ? 'border-zinc-950 dark:border-[#FAFAFA] text-zinc-950 dark:text-[#FAFAFA]'
+              : 'border-transparent text-zinc-500 dark:text-[#A1A1AA] hover:border-zinc-300 dark:hover:border-[#3F3F46] hover:text-zinc-900 dark:hover:text-[#FAFAFA]'"
             type="button"
             role="tab"
             :aria-selected="activeTab === 'ratings'"
@@ -131,7 +131,7 @@ function ratingStars(rating: number): string {
             @click="activeTab = 'ratings'"
           >
             Ratings
-            <span class="rounded-full bg-violet-100 dark:bg-violet-900/50 px-2 py-0.5 text-xs font-bold text-violet-800 dark:text-violet-300">
+            <span class="rounded-md border border-zinc-200 dark:border-[#26262A] bg-zinc-100 dark:bg-[#161618] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-zinc-700 dark:text-[#A1A1AA]">
               {{ profile.ratings.length }}
             </span>
           </button>
@@ -141,38 +141,38 @@ function ratingStars(rating: number): string {
       <section
         v-if="activeTab === 'workouts'"
         id="profile-workouts-panel"
-        class="mt-5"
+        class="mt-4"
         role="tabpanel"
         aria-labelledby="profile-workouts-tab"
       >
-        <p v-if="!profile.published_workouts.length" class="rounded-2xl border border-dashed border-violet-200 dark:border-violet-800/60 px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+        <p v-if="!profile.published_workouts.length" class="rounded-lg border border-dashed border-zinc-200 dark:border-[#26262A] px-5 py-10 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]">
           No published workouts yet.
         </p>
-        <div v-else class="grid gap-4">
+        <div v-else class="grid gap-2.5">
           <article
             v-for="workout in profile.published_workouts"
             :key="workout.id"
-            class="rounded-2xl border border-violet-100 dark:border-violet-900/60 bg-white dark:bg-slate-900 p-5"
+            class="rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] p-4 transition-colors hover:bg-zinc-50 dark:hover:bg-[#18181B]"
           >
             <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div class="min-w-0">
-                <NuxtLink class="text-base font-bold text-slate-900 dark:text-slate-100 hover:text-violet-800 dark:hover:text-violet-300" :to="`/workouts/${workout.id}`">
+                <NuxtLink class="text-base font-semibold text-zinc-950 dark:text-[#FAFAFA] hover:underline" :to="`/workouts/${workout.id}`">
                   {{ workout.name }}
                 </NuxtLink>
-                <p v-if="workout.published_at" class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p v-if="workout.published_at" class="mt-0.5 text-xs tabular-nums text-zinc-500 dark:text-[#A1A1AA]">
                   Published {{ formatPublishedDate(workout.published_at) }}
                 </p>
-                <div v-if="workout.exercise_names" class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                  <span v-for="exercise in workout.exercise_names.slice(0, 2)" :key="exercise" class="max-w-32 truncate rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-1">
+                <div v-if="workout.exercise_names" class="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+                  <span v-for="exercise in workout.exercise_names.slice(0, 2)" :key="exercise" class="max-w-36 truncate rounded-md border border-zinc-200 dark:border-[#26262A] bg-zinc-100 dark:bg-[#161618] px-2 py-0.5 text-[11px] font-medium text-zinc-700 dark:text-[#A1A1AA]">
                     {{ exercise }}
                   </span>
-                  <span v-if="workout.exercise_names.length > 2" class="grid size-6 place-items-center rounded-full bg-slate-200 dark:bg-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-300" :aria-label="`${workout.exercise_names.length - 2} more exercises`">
+                  <span v-if="workout.exercise_names.length > 2" class="rounded-md bg-zinc-200 dark:bg-[#26262A] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-zinc-700 dark:text-[#FAFAFA]" :aria-label="`${workout.exercise_names.length - 2} more exercises`">
                     +{{ workout.exercise_names.length - 2 }}
                   </span>
                 </div>
-                <p v-if="workout.description" class="mt-2 text-sm text-slate-500 dark:text-slate-400">{{ workout.description }}</p>
+                <p v-if="workout.description" class="mt-2 text-sm text-zinc-600 dark:text-[#A1A1AA]">{{ workout.description }}</p>
               </div>
-              <span v-if="workout.is_official" class="w-fit rounded-full bg-violet-100 dark:bg-violet-900/50 px-3 py-1 text-xs font-bold text-violet-800 dark:text-violet-300">
+              <span v-if="workout.is_official" class="w-fit shrink-0 rounded-md border border-zinc-200 dark:border-[#26262A] bg-zinc-100 dark:bg-[#161618] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-900 dark:text-[#FAFAFA]">
                 Official
               </span>
             </div>
@@ -183,30 +183,30 @@ function ratingStars(rating: number): string {
       <section
         v-else
         id="profile-ratings-panel"
-        class="mt-5"
+        class="mt-4"
         role="tabpanel"
         aria-labelledby="profile-ratings-tab"
       >
-        <p v-if="!profile.ratings.length" class="rounded-2xl border border-dashed border-violet-200 dark:border-violet-800/60 px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+        <p v-if="!profile.ratings.length" class="rounded-lg border border-dashed border-zinc-200 dark:border-[#26262A] px-5 py-10 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]">
           No ratings yet.
         </p>
-        <div v-else class="grid gap-3">
+        <div v-else class="grid gap-2.5">
           <article
             v-for="item in profile.ratings"
             :key="item.workout_id"
-            class="flex flex-col gap-3 rounded-2xl border border-violet-100 dark:border-violet-900/60 bg-white dark:bg-slate-900 p-5 sm:flex-row sm:items-center sm:justify-between"
+            class="flex flex-col gap-2 rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] p-4 transition-colors hover:bg-zinc-50 dark:hover:bg-[#18181B] sm:flex-row sm:items-center sm:justify-between"
           >
             <div class="min-w-0">
-              <NuxtLink class="text-base font-bold text-slate-900 dark:text-slate-100 hover:text-violet-800 dark:hover:text-violet-300" :to="`/workouts/${item.workout_id}`">
+              <NuxtLink class="text-base font-semibold text-zinc-950 dark:text-[#FAFAFA] hover:underline" :to="`/workouts/${item.workout_id}`">
                 {{ item.workout_name }}
               </NuxtLink>
-              <p v-if="item.creator_name" class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <p v-if="item.creator_name" class="mt-0.5 text-xs text-zinc-500 dark:text-[#A1A1AA]">
                 by {{ item.creator_name }}
               </p>
             </div>
             <div class="flex shrink-0 items-center gap-2">
-              <span class="text-base tracking-wide text-amber-500" aria-hidden="true">{{ ratingStars(item.rating) }}</span>
-              <span class="text-sm font-semibold text-slate-700 dark:text-slate-300" :aria-label="`Rated ${item.rating} out of 5`">
+              <span class="text-sm tracking-wide text-amber-500" aria-hidden="true">{{ ratingStars(item.rating) }}</span>
+              <span class="text-sm font-semibold tabular-nums text-zinc-700 dark:text-[#FAFAFA]" :aria-label="`Rated ${item.rating} out of 5`">
                 {{ item.rating }}/5
               </span>
             </div>
