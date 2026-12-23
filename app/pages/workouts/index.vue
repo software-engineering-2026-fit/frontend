@@ -354,39 +354,73 @@ async function importWorkout() {
       <article
         v-for="workout in visibleWorkouts"
         :key="workout.id"
-        class="group relative flex flex-col gap-3 rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] px-4 py-3.5 transition hover:bg-zinc-50 dark:hover:bg-[#18181B] sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+        class="group relative flex flex-col gap-3 rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] px-4 py-3.5 transition hover:bg-zinc-50 dark:hover:bg-[#18181B]"
         :class="{ 'z-30': openMenuId === workout.id }"
       >
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-2">
-            <h2 class="truncate text-base font-semibold tracking-tight text-zinc-950 dark:text-[#FAFAFA]">{{ workout.name }}</h2>
-            <span
-              class="inline-flex shrink-0 items-center text-zinc-400 dark:text-zinc-500"
-              :class="isWorkoutShared(workout) ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-600'"
-              role="img"
-              :aria-label="isWorkoutShared(workout) ? 'Shared' : 'Not shared'"
-              :title="isWorkoutShared(workout) ? 'Shared' : 'Not shared'"
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="truncate text-base font-semibold tracking-tight text-zinc-950 dark:text-[#FAFAFA]">{{ workout.name }}</h2>
+              <span
+                class="inline-flex shrink-0 items-center text-zinc-400 dark:text-zinc-500"
+                :class="isWorkoutShared(workout) ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-600'"
+                role="img"
+                :aria-label="isWorkoutShared(workout) ? 'Shared' : 'Not shared'"
+                :title="isWorkoutShared(workout) ? 'Shared' : 'Not shared'"
+              >
+                <svg v-if="isWorkoutShared(workout)" class="size-3.5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5Z" stroke="currentColor" stroke-width="1.5" />
+                  <circle cx="10" cy="10" r="2.2" stroke="currentColor" stroke-width="1.5" />
+                </svg>
+                <svg v-else class="size-3.5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5Z" stroke="currentColor" stroke-width="1.5" />
+                  <circle cx="10" cy="10" r="2.2" stroke="currentColor" stroke-width="1.5" />
+                  <path d="m3 17 14-14" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" />
+                </svg>
+              </span>
+            </div>
+
+            <p
+              v-if="workout.exercise_names?.length"
+              class="mt-1 truncate text-xs text-zinc-500 dark:text-[#A1A1AA]"
             >
-              <svg v-if="isWorkoutShared(workout)" class="size-3.5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5Z" stroke="currentColor" stroke-width="1.5" />
-                <circle cx="10" cy="10" r="2.2" stroke="currentColor" stroke-width="1.5" />
-              </svg>
-              <svg v-else class="size-3.5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5Z" stroke="currentColor" stroke-width="1.5" />
-                <circle cx="10" cy="10" r="2.2" stroke="currentColor" stroke-width="1.5" />
-                <path d="m3 17 14-14" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" />
-              </svg>
-            </span>
+              {{ workout.exercise_names.slice(0, 2).join(' · ') }}<template v-if="workout.exercise_names.length > 2"> · +{{ workout.exercise_names.length - 2 }} more</template>
+            </p>
           </div>
 
-          <p
-            v-if="workout.exercise_names?.length"
-            class="mt-1 truncate text-xs text-zinc-500 dark:text-[#A1A1AA]"
-          >
-            {{ workout.exercise_names.slice(0, 2).join(' · ') }}<template v-if="workout.exercise_names.length > 2"> · +{{ workout.exercise_names.length - 2 }} more</template>
-          </p>
+          <div class="relative shrink-0">
+            <button
+              class="grid size-8 place-items-center rounded-md text-zinc-500 dark:text-[#A1A1AA] transition hover:bg-zinc-100 dark:hover:bg-[#26262A]/60 hover:text-zinc-950 dark:hover:text-[#FAFAFA]"
+              type="button"
+              :aria-expanded="openMenuId === workout.id"
+              :aria-label="`Actions for ${workout.name}`"
+              @click="openActions(workout.id)"
+            >
+              <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <circle cx="10" cy="4" r="1.5" />
+                <circle cx="10" cy="10" r="1.5" />
+                <circle cx="10" cy="16" r="1.5" />
+              </svg>
+            </button>
+            <div v-if="openMenuId === workout.id" class="absolute right-0 z-20 mt-1.5 w-40 overflow-hidden rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] py-1 shadow-lg">
+              <NuxtLink v-if="isOwnedWorkout(workout)" class="block w-full px-3 py-1.5 text-left text-sm text-zinc-700 dark:text-[#E4E4E7] hover:bg-zinc-100 dark:hover:bg-[#18181B]" :to="`/workouts/${workout.id}/edit`" @click="openMenuId = null">
+                Edit
+              </NuxtLink>
+              <button v-if="isOwnedWorkout(workout) && !workout.is_imported && !workout.imported_from_id" class="block w-full px-3 py-1.5 text-left text-sm text-zinc-700 dark:text-[#E4E4E7] hover:bg-zinc-100 dark:hover:bg-[#18181B]" type="button" @click="startAction(workout, 'share')">
+                Share
+              </button>
+              <button v-if="canReportWorkout(workout)" class="block w-full px-3 py-1.5 text-left text-sm text-zinc-700 dark:text-[#E4E4E7] hover:bg-zinc-100 dark:hover:bg-[#18181B]" type="button" @click="startAction(workout, 'report')">
+                Report
+              </button>
+              <button v-if="isOwnedWorkout(workout)" class="block w-full px-3 py-1.5 text-left text-sm text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40" type="button" @click="deleteWorkout(workout.id)">
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
 
-          <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500 dark:text-[#A1A1AA]">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500 dark:text-[#A1A1AA]">
             <p class="inline-flex items-center gap-1 tabular-nums">
               <span>Last logged:</span>
               <time
@@ -410,52 +444,23 @@ async function importWorkout() {
               <span class="font-medium">{{ workout.creator_name || 'View creator' }}</span>
             </NuxtLink>
           </div>
-        </div>
 
-        <div class="flex shrink-0 items-center gap-2">
-          <NuxtLink
-            class="inline-flex h-8 items-center justify-center rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#161618] px-3 text-xs font-medium text-zinc-900 dark:text-[#FAFAFA] transition hover:bg-zinc-100 dark:hover:bg-[#18181B]"
-            :to="`/workouts/${workout.id}`"
-          >
-            View plan
-          </NuxtLink>
-          <NuxtLink
-            class="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-zinc-950 px-3 text-xs font-medium text-white transition hover:bg-zinc-800 dark:bg-[#FAFAFA] dark:text-[#0A0A0B] dark:hover:bg-[#E4E4E7]"
-            :to="`/workouts/${workout.id}/log`"
-          >
-            <svg class="size-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <path d="M4.5 3.2v9.6a.5.5 0 0 0 .76.43l7.8-4.8a.5.5 0 0 0 0-.86l-7.8-4.8a.5.5 0 0 0-.76.43Z" />
-            </svg>
-            <span>Start workout</span>
-          </NuxtLink>
-          <div class="relative">
-            <button
-              class="grid size-8 place-items-center rounded-md text-zinc-500 dark:text-[#A1A1AA] transition hover:bg-zinc-100 dark:hover:bg-[#26262A]/60 hover:text-zinc-950 dark:hover:text-[#FAFAFA]"
-              type="button"
-              :aria-expanded="openMenuId === workout.id"
-              :aria-label="`Actions for ${workout.name}`"
-              @click="openActions(workout.id)"
+          <div class="ml-auto flex shrink-0 items-center gap-2">
+            <NuxtLink
+              class="inline-flex h-8 items-center justify-center rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#161618] px-3 text-xs font-medium text-zinc-900 dark:text-[#FAFAFA] transition hover:bg-zinc-100 dark:hover:bg-[#18181B]"
+              :to="`/workouts/${workout.id}`"
             >
-              <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                <circle cx="4.5" cy="10" r="1.5" />
-                <circle cx="10" cy="10" r="1.5" />
-                <circle cx="15.5" cy="10" r="1.5" />
+              View plan
+            </NuxtLink>
+            <NuxtLink
+              class="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-zinc-950 px-3 text-xs font-medium text-white transition hover:bg-zinc-800 dark:bg-[#FAFAFA] dark:text-[#0A0A0B] dark:hover:bg-[#E4E4E7]"
+              :to="`/workouts/${workout.id}/log`"
+            >
+              <svg class="size-3 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="M4.5 3.2v9.6a.5.5 0 0 0 .76.43l7.8-4.8a.5.5 0 0 0 0-.86l-7.8-4.8a.5.5 0 0 0-.76.43Z" />
               </svg>
-            </button>
-            <div v-if="openMenuId === workout.id" class="absolute right-0 z-20 mt-1.5 w-40 overflow-hidden rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] py-1 shadow-lg">
-              <NuxtLink v-if="isOwnedWorkout(workout)" class="block w-full px-3 py-1.5 text-left text-sm text-zinc-700 dark:text-[#E4E4E7] hover:bg-zinc-100 dark:hover:bg-[#18181B]" :to="`/workouts/${workout.id}/edit`" @click="openMenuId = null">
-                Edit
-              </NuxtLink>
-              <button v-if="isOwnedWorkout(workout) && !workout.is_imported && !workout.imported_from_id" class="block w-full px-3 py-1.5 text-left text-sm text-zinc-700 dark:text-[#E4E4E7] hover:bg-zinc-100 dark:hover:bg-[#18181B]" type="button" @click="startAction(workout, 'share')">
-                Share
-              </button>
-              <button v-if="canReportWorkout(workout)" class="block w-full px-3 py-1.5 text-left text-sm text-zinc-700 dark:text-[#E4E4E7] hover:bg-zinc-100 dark:hover:bg-[#18181B]" type="button" @click="startAction(workout, 'report')">
-                Report
-              </button>
-              <button v-if="isOwnedWorkout(workout)" class="block w-full px-3 py-1.5 text-left text-sm text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40" type="button" @click="deleteWorkout(workout.id)">
-                Delete
-              </button>
-            </div>
+              <span>Start workout</span>
+            </NuxtLink>
           </div>
         </div>
       </article>

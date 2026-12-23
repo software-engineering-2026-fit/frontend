@@ -222,8 +222,8 @@ async function rateWorkout() {
       </p>
       <div v-else class="mt-2.5 grid gap-2.5">
         <article v-for="workout in visibleWorkouts" :key="workout.id" class="relative rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] p-4 transition-colors hover:bg-zinc-50 dark:hover:bg-[#18181B]" :class="{ 'z-30': openMenuId === workout.id }">
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div class="min-w-0">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
               <NuxtLink class="text-base font-semibold text-zinc-950 dark:text-[#FAFAFA] hover:underline" :to="`/workouts/${workout.id}`">
                 {{ workout.name }}
               </NuxtLink>
@@ -272,7 +272,7 @@ async function rateWorkout() {
                 </button>
                 <div v-if="openMenuId === workout.id" class="absolute right-0 z-10 mt-1.5 w-36 rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] py-1 shadow-lg">
                   <button
-                    v-if="!(workout.is_owner ?? workout.created_by_id === auth.user.value?.id)"
+                    v-if="!workout.is_official && !(workout.is_owner ?? workout.created_by_id === auth.user.value?.id)"
                     class="block w-full px-3 py-1.5 text-left text-sm text-zinc-700 dark:text-[#A1A1AA] hover:bg-zinc-100 dark:hover:bg-[#18181B] hover:text-zinc-950 dark:hover:text-[#FAFAFA]"
                     type="button"
                     @click="openAction(workout, 'report')"
@@ -311,6 +311,9 @@ async function rateWorkout() {
             Reason
             <textarea v-model="reportReason" class="mt-1.5 w-full rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#161618] px-3 py-2 text-sm text-zinc-950 dark:text-[#FAFAFA] focus:border-zinc-950 dark:focus:border-[#FAFAFA] focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-[#FAFAFA]" rows="3" required />
           </label>
+          <p v-if="errorMessage" class="mt-3 rounded-md border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 px-3 py-2 text-xs text-rose-800 dark:text-rose-300" role="alert">
+            {{ errorMessage }}
+          </p>
           <div class="mt-5 flex justify-end gap-2">
             <button class="min-h-9 rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#161618] px-3.5 text-sm font-medium text-zinc-900 dark:text-[#FAFAFA] transition-colors hover:bg-zinc-100 dark:hover:bg-[#18181B]" type="button" @click="closeAction">Cancel</button>
             <button class="min-h-9 rounded-md bg-rose-600 px-3.5 text-sm font-semibold text-white transition-colors hover:bg-rose-700 dark:bg-rose-700 dark:hover:bg-rose-600" type="submit">Report</button>
