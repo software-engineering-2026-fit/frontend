@@ -340,7 +340,7 @@ async function importWorkout() {
       {{ workoutData.successMessage.value }}
     </p>
 
-    <div v-if="workoutData.isLoading.value" class="rounded-lg border border-dashed border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] px-5 py-12 text-center text-sm text-zinc-500 dark:text-[#A1A1AA]" aria-live="polite">
+    <div v-if="workoutData.isLoading.value && !workoutData.workouts.value.length" class="rounded-lg border border-dashed border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] px-5 py-12 text-center text-sm text-zinc-500 dark:text-[#A1A1AA]" aria-live="polite">
       Loading workout plans…
     </div>
     <div
@@ -354,8 +354,9 @@ async function importWorkout() {
       <article
         v-for="workout in visibleWorkouts"
         :key="workout.id"
-        class="group relative flex min-w-0 flex-col gap-3 rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] px-4 py-3.5 transition hover:bg-zinc-50 dark:hover:bg-[#18181B]"
+        class="group relative flex min-w-0 cursor-pointer flex-col gap-3 rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] px-4 py-3.5 transition hover:bg-zinc-50 dark:hover:bg-[#18181B]"
         :class="{ 'z-30': openMenuId === workout.id }"
+        @click="navigateTo(`/workouts/${workout.id}`)"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0 flex-1">
@@ -388,7 +389,7 @@ async function importWorkout() {
             </p>
           </div>
 
-          <div class="relative shrink-0">
+          <div class="relative shrink-0" @click.stop>
             <button
               class="grid size-8 place-items-center rounded-md text-zinc-500 dark:text-[#A1A1AA] transition hover:bg-zinc-100 dark:hover:bg-[#26262A]/60 hover:text-zinc-950 dark:hover:text-[#FAFAFA]"
               type="button"
@@ -437,6 +438,7 @@ async function importWorkout() {
               class="inline-flex items-center gap-1.5 text-zinc-500 dark:text-[#A1A1AA] transition hover:text-zinc-900 dark:hover:text-[#FAFAFA]"
               :to="`/profile/${workout.created_by_id}`"
               :aria-label="`View ${workout.creator_name || 'creator'}'s profile`"
+              @click.stop
             >
               <span class="grid size-4 shrink-0 place-items-center rounded bg-zinc-200 dark:bg-zinc-800 text-[10px] font-semibold uppercase text-zinc-700 dark:text-zinc-300" aria-hidden="true">
                 {{ workout.creator_name?.trim().charAt(0) || '?' }}
@@ -445,7 +447,7 @@ async function importWorkout() {
             </NuxtLink>
           </div>
 
-          <div class="ml-auto flex shrink-0 items-center gap-2">
+          <div class="ml-auto flex shrink-0 items-center gap-2" @click.stop>
             <NuxtLink
               class="inline-flex h-8 items-center justify-center rounded-md border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#161618] px-3 text-xs font-medium text-zinc-900 dark:text-[#FAFAFA] transition hover:bg-zinc-100 dark:hover:bg-[#18181B]"
               :to="`/workouts/${workout.id}`"

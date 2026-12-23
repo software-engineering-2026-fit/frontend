@@ -4,6 +4,8 @@ const USER_CACHE_PREFIXES = [
   'fit-workout-logs-cache',
   'fit-active-sessions-cache',
   'fit-exercises-cache',
+  'fit-published-workouts-cache',
+  'fit-social-users-cache',
   'fit-offline-queue'
 ] as const
 

@@ -4,9 +4,51 @@ import type { Workout } from '../composables/useWorkouts'
 
 const auth = useAuth()
 const api = useWorkoutApi()
-const workouts = ref<Workout[]>([])
-const users = ref<Array<{ id: string, name: string }>>([])
+const PUBLISHED_CACHE_PREFIX = 'fit-published-workouts-cache'
+const USERS_CACHE_PREFIX = 'fit-social-users-cache'
+const workouts = useState<Workout[]>('social-published-workouts', () => [])
+const users = useState<Array<{ id: string, name: string }>>('social-users', () => [])
+const pendingWorkouts = ref<Workout[] | null>(null)
+const newWorkoutCount = ref(0)
+const isLoading = ref(false)
 const openMenuId = ref<string | null>(null)
+
+function scopedKey(prefix: string): string | null {
+  const userId = auth.user.value?.id
+  return userId ? `${prefix}:${userId}` : null
+}
+
+function readCache<T>(prefix: string, fallback: T): T {
+  if (!import.meta.client) return fallback
+  const key = scopedKey(prefix)
+  if (!key) return fallback
+  try {
+    const raw = window.localStorage.getItem(key)
+    return raw ? JSON.parse(raw) as T : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeCache<T>(prefix: string, value: T) {
+  if (!import.meta.client) return
+  const key = scopedKey(prefix)
+  if (!key) return
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Storage can be unavailable in private or restricted browser contexts.
+  }
+}
+
+if (auth.user.value) {
+  if (workouts.value.length === 0) {
+    workouts.value = readCache<Workout[]>(PUBLISHED_CACHE_PREFIX, [])
+  }
+  if (users.value.length === 0) {
+    users.value = readCache<Array<{ id: string, name: string }>>(USERS_CACHE_PREFIX, [])
+  }
+}
 const activeWorkoutId = ref<string | null>(null)
 const actionMode = ref<'report' | 'rate' | null>(null)
 const reportReason = ref('')
@@ -93,18 +135,54 @@ onMounted(async () => {
   await refresh()
 })
 
+function applyPendingWorkouts() {
+  if (!pendingWorkouts.value) return
+  workouts.value = pendingWorkouts.value
+  writeCache(PUBLISHED_CACHE_PREFIX, workouts.value)
+  pendingWorkouts.value = null
+  newWorkoutCount.value = 0
+}
+
 async function refresh() {
   errorMessage.value = null
+  if (workouts.value.length === 0) {
+    isLoading.value = true
+  }
   try {
-    workouts.value = await api.getPublishedWorkouts()
+    const latest = await api.getPublishedWorkouts()
+    if (workouts.value.length === 0) {
+      workouts.value = latest
+      writeCache(PUBLISHED_CACHE_PREFIX, workouts.value)
+      pendingWorkouts.value = null
+      newWorkoutCount.value = 0
+    } else {
+      const currentIds = new Set(workouts.value.map(w => w.id))
+      const addedCount = latest.filter(w => !currentIds.has(w.id)).length
+      if (addedCount > 0) {
+        pendingWorkouts.value = latest
+        newWorkoutCount.value = addedCount
+      } else {
+        workouts.value = latest
+        writeCache(PUBLISHED_CACHE_PREFIX, workouts.value)
+        pendingWorkouts.value = null
+        newWorkoutCount.value = 0
+      }
+    }
   } catch (error) {
-    errorMessage.value = `Could not load published workouts. ${messageFrom(error)}`
+    if (workouts.value.length === 0) {
+      errorMessage.value = `Could not load published workouts. ${messageFrom(error)}`
+    }
     return
+  } finally {
+    isLoading.value = false
   }
   try {
     users.value = await api.getUsers()
+    writeCache(USERS_CACHE_PREFIX, users.value)
   } catch (error) {
-    errorMessage.value = `Could not load users. ${messageFrom(error)}`
+    if (users.value.length === 0) {
+      errorMessage.value = `Could not load users. ${messageFrom(error)}`
+    }
   }
 }
 
@@ -214,7 +292,19 @@ async function rateWorkout() {
 
     <section class="mt-6" aria-labelledby="published-title">
       <h2 id="published-title" class="text-sm font-semibold uppercase tracking-wider text-zinc-600 dark:text-[#A1A1AA]">Recently published workouts</h2>
-      <p v-if="!workouts.length" class="mt-2.5 rounded-lg border border-dashed border-zinc-200 dark:border-[#26262A] px-5 py-10 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]">
+      <button
+        v-if="pendingWorkouts && newWorkoutCount > 0"
+        type="button"
+        class="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-zinc-200 dark:border-[#3F3F46] dark:bg-[#18181B] dark:text-[#FAFAFA] dark:hover:bg-[#26262A]"
+        @click="applyPendingWorkouts"
+      >
+        <span class="tabular-nums">{{ newWorkoutCount }}</span>
+        <span>{{ newWorkoutCount === 1 ? 'new workout' : 'new workouts' }} — click to load</span>
+      </button>
+      <div v-if="isLoading && !workouts.length" class="mt-2.5 rounded-lg border border-dashed border-zinc-200 dark:border-[#26262A] px-5 py-10 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]" aria-live="polite">
+        Loading published workouts…
+      </div>
+      <p v-else-if="!workouts.length" class="mt-2.5 rounded-lg border border-dashed border-zinc-200 dark:border-[#26262A] px-5 py-10 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]">
         No published workouts yet.
       </p>
       <p v-else-if="!filteredWorkouts.length" class="mt-2.5 rounded-lg border border-dashed border-zinc-200 dark:border-[#26262A] px-5 py-10 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]">

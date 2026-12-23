@@ -135,7 +135,9 @@ export function useWorkouts() {
   }
 
   async function loadWorkouts() {
-    isLoading.value = true
+    if (workouts.value.length === 0) {
+      isLoading.value = true
+    }
     errorMessage.value = null
 
     try {
@@ -154,7 +156,9 @@ export function useWorkouts() {
   }
 
   async function loadWorkoutLogs() {
-    isLoadingLogs.value = true
+    if (workoutLogs.value.length === 0 && activeSessions.value.length === 0) {
+      isLoadingLogs.value = true
+    }
     errorMessage.value = null
 
     try {
