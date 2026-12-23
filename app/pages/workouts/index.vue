@@ -350,11 +350,11 @@ async function importWorkout() {
       <strong class="block text-sm font-medium text-zinc-900 dark:text-[#FAFAFA]">{{ searchQuery.trim() ? 'No matching workout plans' : 'No workout plans yet' }}</strong>
       <span class="mt-1 block text-sm text-zinc-500 dark:text-[#A1A1AA]">{{ searchQuery.trim() ? 'Try a different name, exercise, or creator.' : 'No plans available.' }}</span>
     </div>
-    <div v-else class="grid gap-2.5">
+    <div v-else class="grid grid-cols-1 gap-2.5">
       <article
         v-for="workout in visibleWorkouts"
         :key="workout.id"
-        class="group relative flex flex-col gap-3 rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] px-4 py-3.5 transition hover:bg-zinc-50 dark:hover:bg-[#18181B]"
+        class="group relative flex min-w-0 flex-col gap-3 rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] px-4 py-3.5 transition hover:bg-zinc-50 dark:hover:bg-[#18181B]"
         :class="{ 'z-30': openMenuId === workout.id }"
       >
         <div class="flex items-start justify-between gap-3">

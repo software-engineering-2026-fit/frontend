@@ -220,8 +220,8 @@ async function rateWorkout() {
       <p v-else-if="!filteredWorkouts.length" class="mt-2.5 rounded-lg border border-dashed border-zinc-200 dark:border-[#26262A] px-5 py-10 text-center text-sm text-zinc-600 dark:text-[#A1A1AA]">
         No published workouts match “{{ searchQuery.trim() }}”.
       </p>
-      <div v-else class="mt-2.5 grid gap-2.5">
-        <article v-for="workout in visibleWorkouts" :key="workout.id" class="relative rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] p-4 transition-colors hover:bg-zinc-50 dark:hover:bg-[#18181B]" :class="{ 'z-30': openMenuId === workout.id }">
+      <div v-else class="mt-2.5 grid grid-cols-1 gap-2.5">
+        <article v-for="workout in visibleWorkouts" :key="workout.id" class="relative min-w-0 rounded-lg border border-zinc-200 dark:border-[#26262A] bg-white dark:bg-[#121214] p-4 transition-colors hover:bg-zinc-50 dark:hover:bg-[#18181B]" :class="{ 'z-30': openMenuId === workout.id }">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 flex-1">
               <NuxtLink class="text-base font-semibold text-zinc-950 dark:text-[#FAFAFA] hover:underline" :to="`/workouts/${workout.id}`">
